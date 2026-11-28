@@ -1,5 +1,6 @@
 #include "types.h"
 #include "timer.h"
+#include "arch/arch.h"
 
 #define DEFAULT_FREQUENCY 62500000u
 
@@ -26,7 +27,7 @@ static inline void write_tval(uint32_t value) {
 
 static inline void write_ctl(uint32_t value) {
     __asm__ volatile ("mcr p15, 0, %0, c14, c2, 1" : : "r"(value) : "memory");
-    __asm__ volatile ("isb" : : : "memory");
+    arch_isb();
 }
 
 uint32_t arm_timer_init(uint32_t hz) {

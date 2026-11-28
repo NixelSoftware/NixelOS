@@ -145,8 +145,8 @@ else ifeq ($(ARCH),arm)
   ifeq ($(BOARD),pc)
     BOARD := virt
   endif
-  ifneq ($(BOARD),virt)
-    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt)
+  ifeq ($(filter $(BOARD),virt iphone3g),)
+    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt or BOARD=iphone3g)
   endif
 else
   $(error ARCH=$(ARCH) is not implemented; only i386 and arm build today)
@@ -764,10 +764,17 @@ test-accounts-qemu: os.img
 
 ARM_CC ?= arm-none-eabi-gcc
 QEMU_ARM ?= qemu-system-arm
-ARM_BUILD := build/arm
-ARM_BOARD_SRC := src/kernel/board/virt
+ifeq ($(BOARD),iphone3g)
+  ARM_BUILD := build/arm-iphone3g
+  ARM_CPU_FLAGS := -mcpu=arm1176jzf-s
+else
+  ARM_BUILD := build/arm
+  ARM_CPU_FLAGS := -mcpu=cortex-a15
+endif
+ARM_BOARD_SRC := src/kernel/board/$(BOARD)
 ARM_GEN_SRC := src/kernel
-ARM_LDSCRIPT := $(ARCH_DIR)/kernel-virt.ld
+ARM_LDSCRIPT := $(ARCH_DIR)/kernel-$(BOARD).ld
+ARM_KERNEL := $(ARM_BUILD)/kernel-$(BOARD).elf
 ARM_TOOL_PREFIX := $(patsubst %gcc,%,$(patsubst %gcc.exe,%,$(ARM_CC)))
 ifeq ($(suffix $(ARM_CC)),.exe)
   ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy.exe
@@ -775,15 +782,19 @@ else
   ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy
 endif
 
-ARM_CFLAGS := -mcpu=cortex-a15 -marm -mfloat-abi=soft -O2 -g \
+ARM_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -g \
               -DSTARTUP_TRACE=0 -ffreestanding -fno-pie -fno-common -fno-builtin \
               -Wall -Wextra -nostdlib -Wa,--noexecstack \
               -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts -DNIXEL_ARM=1
 
-ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
-               $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
-               $(ARM_GEN_SRC)/sched_policy.h $(ARM_GEN_SRC)/sched_wide.h \
-               $(ARM_GEN_SRC)/arch/arch.h $(ARM_BOARD_SRC)/serial.h
+ifeq ($(BOARD),iphone3g)
+  ARM_HEADERS := $(ARM_GEN_SRC)/types.h $(ARM_GEN_SRC)/arch/arch.h $(ARM_BOARD_SRC)/uart.h
+else
+  ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
+                 $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
+                 $(ARM_GEN_SRC)/sched_policy.h $(ARM_GEN_SRC)/sched_wide.h \
+                 $(ARM_GEN_SRC)/arch/arch.h $(ARM_BOARD_SRC)/serial.h
+endif
 
 ARM_CORE_SRC := \
   src/kernel/main.c src/kernel/startup_trace.c src/kernel/syscall.c \
@@ -815,6 +826,11 @@ ARM_WOLF_CFLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS \
   -I$(ARM_GEN_SRC)/net/wireless/security -Isrc/system/libraries/tls/compat \
   -Isrc/system/libraries/tls/vendor/wolfssl -fno-stack-protector
 
+ifeq ($(BOARD),iphone3g)
+ARM_OBJS := \
+  $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/boot.o \
+  $(ARM_BUILD)/uart.o $(ARM_BUILD)/memory.o
+else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/task_switch.o \
   $(ARM_BUILD)/boot.o $(ARM_BUILD)/mmu.o $(ARM_BUILD)/gic.o $(ARM_BUILD)/timer.o \
@@ -828,10 +844,18 @@ ARM_OBJS := \
   $(ARM_BUILD)/input_bridge.o $(ARM_BUILD)/virtio_blk.o \
   $(ARM_BUILD)/fbcon.o $(ARM_BUILD)/shell.o $(ARM_BUILD)/font_8x8.o \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o
+endif
 
 .PHONY: arm-kernel run-arm run-arm-gui clean-arm
 
-arm-kernel: $(ARM_BUILD)/kernel-virt.elf
+ifeq ($(BOARD),iphone3g)
+arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-iphone3g.bin
+
+$(ARM_BUILD)/kernel-iphone3g.bin: $(ARM_KERNEL)
+	$(ARM_OBJCOPY) -O binary $< $@
+else
+arm-kernel: $(ARM_KERNEL)
+endif
 
 $(ARM_BUILD):
 	$(PYTHON) -c "from pathlib import Path; Path('$@').mkdir(parents=True, exist_ok=True)"
@@ -839,14 +863,27 @@ $(ARM_BUILD):
 $(ARM_BUILD)/start.o: $(ARCH_DIR)/start.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
+ifeq ($(BOARD),iphone3g)
+$(ARM_BUILD)/vectors.o: $(ARM_BOARD_SRC)/vectors.S | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else
 $(ARM_BUILD)/vectors.o: $(ARCH_DIR)/vectors.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+endif
 
 $(ARM_BUILD)/task_switch.o: $(ARCH_DIR)/task_switch.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
+ifeq ($(BOARD),iphone3g)
+$(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+
+$(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else
 $(ARM_BUILD)/boot.o: $(ARCH_DIR)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+endif
 
 $(ARM_BUILD)/mmu.o: $(ARCH_DIR)/mmu.c $(ARCH_DIR)/mmu.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
@@ -950,7 +987,7 @@ $(ARM_BUILD)/shell.o: $(ARM_BOARD_SRC)/shell.c $(ARM_BOARD_SRC)/shell.h $(ARM_BO
 $(ARM_BUILD)/font_8x8.o: src/system/graphics/fonts/font_8x8.c src/system/graphics/fonts/font_8x8.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
-$(ARM_BUILD)/kernel-virt.elf: $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
+$(ARM_KERNEL): $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
 	$(ARM_CC) $(ARM_CFLAGS) -T $(ARM_LDSCRIPT) $(ARM_OBJS) -o $@ -Wl,--build-id=none -lgcc
 
 ARM_APP_NAMES := userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc
@@ -960,7 +997,7 @@ ARM_APP_BINS := $(addsuffix _arm.bin,$(ARM_APP_NAMES))
 arm-apps: $(ARM_APP_BINS)
 
 ARM_APP_DIR := $(ARM_BUILD)/app
-ARM_APP_CFLAGS := -mcpu=cortex-a15 -marm -mfloat-abi=soft -O2 -ffreestanding \
+ARM_APP_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -ffreestanding \
   -fno-pie -fno-builtin -nostdlib -Isrc/kernel -Isrc/system/user -Isrc/system/graphics/fonts
 
 $(ARM_APP_DIR):
@@ -988,7 +1025,12 @@ $(ARM_APP_BINS): %_arm.bin: $(ARM_APP_DIR)/crt0.o $(ARM_APP_DIR)/%.o $(ARM_APP_D
 	$(ARM_CC) $(ARM_APP_CFLAGS) -T src/system/user/app_arm.ld -e _start $(filter %.o,$^) -o $(ARM_APP_DIR)/$*_arm.elf -lgcc
 	$(ARM_OBJCOPY) -O binary $(ARM_APP_DIR)/$*_arm.elf $@
 
-run-arm: $(ARM_BUILD)/kernel-virt.elf
+ifeq ($(BOARD),iphone3g)
+run-arm run-arm-gui:
+	@echo "BOARD=iphone3g has no QEMU runner; load $(ARM_KERNEL) on the device."
+	@exit 1
+else
+run-arm: $(ARM_KERNEL)
 	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display none -monitor none -serial stdio \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
@@ -997,7 +1039,7 @@ run-arm: $(ARM_BUILD)/kernel-virt.elf
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $<
 
-run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
+run-arm-gui: $(ARM_KERNEL)
 	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display sdl -name NixelOS-ARM \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
@@ -1006,6 +1048,7 @@ run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $< \
 		-serial file:$(ARM_BUILD)/run-serial.log
+endif
 
 clean-arm:
 	$(PYTHON) -c "from pathlib import Path; [p.unlink(missing_ok=True) for p in Path('$(ARM_BUILD)').glob('*')]"

@@ -20,7 +20,19 @@ void arch_irq_restore(uint32_t state) {
 }
 
 void arch_cpu_relax(void) {
-    __asm__ volatile ("yield" : : : "memory");
+    __asm__ volatile ("nop" : : : "memory");
+}
+
+void arch_dmb(void) {
+    __asm__ volatile ("mcr p15, 0, %0, c7, c10, 5" : : "r"(0) : "memory");
+}
+
+void arch_dsb(void) {
+    __asm__ volatile ("mcr p15, 0, %0, c7, c10, 4" : : "r"(0) : "memory");
+}
+
+void arch_isb(void) {
+    __asm__ volatile ("mcr p15, 0, %0, c7, c5, 4" : : "r"(0) : "memory");
 }
 
 void arch_init(void) { }

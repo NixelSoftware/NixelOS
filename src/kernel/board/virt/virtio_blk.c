@@ -1,4 +1,5 @@
 #include "virtio_blk.h"
+#include "arch/arch.h"
 
 #define MMIO_BASE   0x0A000000u
 #define MMIO_STRIDE 0x200u
@@ -86,7 +87,7 @@ static inline uint32_t rd(uint32_t reg) {
     return *(volatile uint32_t*)(mmio_base + reg);
 }
 
-static inline void dmb(void) { __asm__ volatile ("dmb" : : : "memory"); }
+static inline void dmb(void) { arch_dmb(); }
 
 static int find_device(void) {
     for (uint32_t i = 0; i < MMIO_SLOTS; i++) {

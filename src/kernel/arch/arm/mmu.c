@@ -58,8 +58,8 @@ void arm_mmu_init(void) {
     write_ttbr0((uint32_t)l1_table);
     write_dacr(0x55555555u);
 
-    __asm__ volatile ("dsb" : : : "memory");
-    __asm__ volatile ("isb" : : : "memory");
+    arch_dsb();
+    arch_isb();
 
     uint32_t sctlr = read_sctlr();
     sctlr |= (1u << 0) | (1u << 2) | (1u << 12);
@@ -67,8 +67,8 @@ void arm_mmu_init(void) {
 
     active_root = (uint32_t)l1_table;
 
-    __asm__ volatile ("dsb" : : : "memory");
-    __asm__ volatile ("isb" : : : "memory");
+    arch_dsb();
+    arch_isb();
 }
 
 uint32_t arch_current_address_space(void) {
@@ -82,8 +82,8 @@ uint32_t arch_kernel_address_space(void) {
 void arch_flush_tlb(void) {
     uint32_t zero = 0;
     __asm__ volatile ("mcr p15, 0, %0, c8, c7, 0" : : "r"(zero) : "memory");
-    __asm__ volatile ("dsb" : : : "memory");
-    __asm__ volatile ("isb" : : : "memory");
+    arch_dsb();
+    arch_isb();
 }
 
 void arch_switch_address_space(uint32_t root_phys) {

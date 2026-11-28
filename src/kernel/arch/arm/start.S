@@ -1,6 +1,5 @@
 .syntax unified
 .arm
-.arch armv7-a
 
 .section .text.startup, "ax"
 .global _start
@@ -9,6 +8,20 @@
 _start:
     cpsid   if
     mov     r4, r2
+
+    mrc     p15, 0, r0, c1, c0, 0
+    mov     r1, #0
+    mcr     p15, 0, r1, c7, c14, 0
+    mcr     p15, 0, r1, c7, c5, 0
+    mcr     p15, 0, r1, c8, c7, 0
+    mcr     p15, 0, r1, c7, c10, 4
+    bic     r0, r0, #0x1
+    bic     r0, r0, #0x4
+    bic     r0, r0, #0x1000
+    bic     r0, r0, #0x2000
+    mcr     p15, 0, r0, c1, c0, 0
+    mov     r0, #0
+    mcr     p15, 0, r0, c7, c5, 4
 
     ldr     r0, =__bss_start
     ldr     r1, =__bss_end
@@ -38,7 +51,8 @@ _bss_loop:
 
     ldr     r0, =_vectors
     mcr     p15, 0, r0, c12, c0, 0
-    isb
+    mov     r0, #0
+    mcr     p15, 0, r0, c7, c5, 4
 
     mov     r0, r4
     bl      arm_main
