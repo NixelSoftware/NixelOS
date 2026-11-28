@@ -128,7 +128,7 @@ static struct vring_desc desc[VRING_NUM] __attribute__((aligned(16)));
 static struct vring_avail avail __attribute__((aligned(4096)));
 static struct vring_used used __attribute__((aligned(4096)));
 
-static uint32_t fb_storage[640u * 480u] __attribute__((aligned(4096)));
+static uint32_t fb_storage[1280u * 800u] __attribute__((aligned(4096)));
 
 static inline void wr(uint32_t reg, uint32_t value) {
     *(volatile uint32_t*)(mmio_base + reg) = value;
@@ -213,7 +213,7 @@ static uint32_t submit(void* cmd, uint32_t len) {
 }
 
 int virtio_gpu_init(uint32_t w, uint32_t h) {
-    if (w > 640u || h > 480u) return 0;
+    if (w > 1280u || h > 800u) return 0;
     width = w;
     height = h;
     framebuffer = fb_storage;

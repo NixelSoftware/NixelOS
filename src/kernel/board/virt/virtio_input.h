@@ -10,7 +10,9 @@ typedef struct {
 } virtio_input_event_t;
 
 int virtio_input_init(void);
+uint32_t virtio_input_device_count(void);
 int virtio_input_poll(char* buffer, uint32_t capacity);
-int virtio_input_poll_raw(virtio_input_event_t* events, uint32_t capacity);
+int virtio_input_poll_raw(uint32_t device, virtio_input_event_t* events,
+                          uint32_t capacity);
 
 #endif

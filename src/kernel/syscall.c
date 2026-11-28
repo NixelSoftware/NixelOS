@@ -207,19 +207,7 @@ static int user_readable(uint32_t address, uint32_t length) {
         length <= APP_VIRTUAL_LIMIT - address) ||
         (address >= APP_HEAP_BASE && address < APP_HEAP_LIMIT &&
         length <= APP_HEAP_LIMIT - address))) return 0;
-
-    uint32_t* directory = (uint32_t*)arch_current_address_space();
-    uint32_t end = address + length - 1u;
-    for (uint32_t page = address & ~(PAGE_SIZE - 1u);;
-         page += PAGE_SIZE) {
-        uint32_t pde = directory[page >> 22];
-        if ((pde & 0x5u) != 0x5u) return 0; /* present + user */
-        uint32_t* table = (uint32_t*)(pde & 0xFFFFF000u);
-        uint32_t pte = table[(page >> 12) & 0x3FFu];
-        if ((pte & 0x5u) != 0x5u) return 0;
-        if (page >= (end & ~(PAGE_SIZE - 1u))) break;
-    }
-    return 1;
+    return arch_user_range_valid(address, length, 0);
 }
 
 static int user_writable(uint32_t address, uint32_t length) {
@@ -227,19 +215,7 @@ static int user_writable(uint32_t address, uint32_t length) {
         length <= APP_VIRTUAL_LIMIT - address) ||
         (address >= APP_HEAP_BASE && address < APP_HEAP_LIMIT &&
         length <= APP_HEAP_LIMIT - address))) return 0;
-
-    uint32_t* directory = (uint32_t*)arch_current_address_space();
-    uint32_t end = address + length - 1u;
-    for (uint32_t page = address & ~(PAGE_SIZE - 1u);;
-         page += PAGE_SIZE) {
-        uint32_t pde = directory[page >> 22];
-        if ((pde & 0x7u) != 0x7u) return 0;
-        uint32_t* table = (uint32_t*)(pde & 0xFFFFF000u);
-        uint32_t pte = table[(page >> 12) & 0x3FFu];
-        if ((pte & 0x7u) != 0x7u) return 0;
-        if (page >= (end & ~(PAGE_SIZE - 1u))) break;
-    }
-    return 1;
+    return arch_user_range_valid(address, length, 1);
 }
 
 static int copy_user_text(uint32_t address, char* out, uint32_t capacity) {

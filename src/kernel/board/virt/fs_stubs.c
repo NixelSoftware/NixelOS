@@ -25,9 +25,3 @@ int ahci_flush(uint8_t port_no) {
     (void)port_no;
     return 0;
 }
-
-int kernel_entropy(void* context, uint8_t* out, unsigned length) {
-    (void)context;
-    for (unsigned i = 0; i < length; i++) out[i] = 0;
-    return 0;
-}

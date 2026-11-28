@@ -86,6 +86,7 @@ void arch_irq_eoi(uint32_t irq);                  /* acknowledge at the controll
 
 int  arch_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
 int  arch_unmap_page(uint32_t virt);
+int  arch_user_range_valid(uint32_t address, uint32_t length, int writable);
 void arch_cache_flush(void);
 uint32_t arch_current_address_space(void);
 uint32_t arch_kernel_address_space(void);
@@ -99,6 +100,8 @@ arch_address_space_t* arch_address_space_create(void);
 void arch_address_space_destroy(arch_address_space_t* space);
 int  arch_address_space_map(arch_address_space_t* space, uint32_t virt,
                             uint8_t writable, uint32_t* phys_out);
+int  arch_address_space_protect(arch_address_space_t* space, uint32_t virt,
+                                uint32_t length, int writable, int executable);
 uint32_t arch_address_space_root(const arch_address_space_t* space);
 
 /* ------------------------------------------------------------------ */

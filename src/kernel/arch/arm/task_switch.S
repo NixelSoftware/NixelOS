@@ -36,6 +36,10 @@ _task_start:
 .type arch_enter_user, %function
 
 arch_enter_user:
+    push    {r4-r11, lr}
+    sub     sp, sp, #4
+    ldr     r2, =arch_user_kernel_esp
+    str     sp, [r2]
     mrs     r2, cpsr
     cpsid   i
     bic     r2, r2, #0x1F

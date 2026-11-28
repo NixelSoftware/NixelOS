@@ -1,6 +1,6 @@
 #include "types.h"
 #include "mm.h"
-#include "arch/arch.h"
+#include "mmu.h"
 
 #define RAM_BASE 0x40000000u
 #define HEAP_END 0x4F000000u
@@ -9,11 +9,18 @@ extern uint8_t __bss_end[];
 
 static uint32_t heap_next;
 static uint32_t heap_end;
+static uint32_t free_list;
+
+static void zero_frame(uint32_t address) {
+    uint32_t* frame = (uint32_t*)address;
+    for (uint32_t word = 0; word < PAGE_SIZE / 4u; word++) frame[word] = 0;
+}
 
 void paging_init(const arch_boot_info_t* boot) {
     (void)boot;
     heap_next = ((uint32_t)__bss_end + PAGE_SIZE - 1u) & ~(PAGE_SIZE - 1u);
     heap_end = HEAP_END;
+    free_list = 0;
 }
 
 uint8_t paging_is_enabled(void) {
@@ -31,19 +38,24 @@ uint32_t paging_alloc_contiguous(uint32_t pages) {
     if (heap_next + size > heap_end) return 0;
     uint32_t address = heap_next;
     heap_next += (uint32_t)size;
-    for (uint32_t i = 0; i < pages; i++) {
-        uint32_t* frame = (uint32_t*)(address + i * PAGE_SIZE);
-        for (uint32_t word = 0; word < PAGE_SIZE / 4u; word++) frame[word] = 0;
-    }
+    for (uint32_t i = 0; i < pages; i++) zero_frame(address + i * PAGE_SIZE);
     return address;
 }
 
 uint32_t paging_frame_alloc(void) {
+    if (free_list) {
+        uint32_t frame = free_list;
+        free_list = *(uint32_t*)frame;
+        zero_frame(frame);
+        return frame;
+    }
     return paging_alloc_contiguous(1);
 }
 
 void paging_frame_free(uint32_t physical_address) {
-    (void)physical_address;
+    if (!physical_address) return;
+    *(uint32_t*)physical_address = free_list;
+    free_list = physical_address;
 }
 
 void paging_memory_info(user_memory_info_t* out) {
@@ -57,11 +69,9 @@ void paging_memory_info(user_memory_info_t* out) {
 }
 
 uint32_t paging_user_alloc(uint32_t bytes) {
-    if (!bytes) return 0;
-    return paging_alloc_contiguous((bytes + PAGE_SIZE - 1u) / PAGE_SIZE);
+    return arm_user_heap_alloc(bytes);
 }
 
 int paging_user_free(uint32_t address) {
-    (void)address;
-    return 0;
+    return arm_user_heap_free(address);
 }

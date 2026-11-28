@@ -12,7 +12,8 @@
 typedef enum {
     APP_TYPE_GUI = 1,
     APP_TYPE_CONSOLE = 2,
-    APP_TYPE_USER = 3
+    APP_TYPE_USER = 3,
+    APP_TYPE_USER_WX = 4
 } app_type_t;
 
 typedef struct {
@@ -21,6 +22,17 @@ typedef struct {
     uint8_t reserved[3];
 } app_header_t;
 
+typedef struct {
+    uint32_t magic;
+    uint8_t type;
+    uint8_t reserved[3];
+    uint32_t text_end;
+    uint32_t data_end;
+    uint32_t bss_end;
+    uint32_t reserved2;
+    uint32_t reserved3[2];
+} app_header_wx_t;
+
 #define APP_HEADER_MAGIC 0x31505041
 typedef void (*shell_output_fn)(const char* text);
 typedef void (*shell_clear_fn)(void);
@@ -28,7 +40,8 @@ typedef void (*shell_clear_fn)(void);
 typedef enum {
     OS_INPUT_NONE = 0,
     OS_INPUT_KEY = 1,
-    OS_INPUT_MOUSE = 2
+    OS_INPUT_MOUSE = 2,
+    OS_INPUT_MOUSE_ABS = 3
 } os_input_type_t;
 
 typedef struct {
@@ -37,6 +50,7 @@ typedef struct {
     int8_t mouse_dx;
     int8_t mouse_dy;
     uint8_t mouse_buttons;
+    int32_t mouse_x, mouse_y;
 } os_input_event_t;
 
 typedef struct {

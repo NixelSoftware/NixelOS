@@ -11,10 +11,14 @@ void paging_memory_info(user_memory_info_t* out);
 #define PAGE_SIZE 4096u
 #define APP_VIRTUAL_BASE 0x00C00000u
 #define APP_VIRTUAL_LIMIT 0x01000000u
+#ifdef NIXEL_ARM
+#define APP_HEAP_BASE  0x20000000u
+#define APP_HEAP_LIMIT 0x21000000u
+#else
 /* Private heap window; keep the upper PCI/MMIO identity mappings intact. */
 #define APP_HEAP_BASE  0x40000000u
 #define APP_HEAP_LIMIT 0x80000000u
-
+#endif
 /* Enable the kernel's supervisor-only identity map. */
 void paging_init(const arch_boot_info_t* boot);
 uint8_t paging_is_enabled(void);

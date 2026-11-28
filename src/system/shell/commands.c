@@ -98,6 +98,9 @@ static int resolve_path(const char* input, char out[FS_MAX_PATH], int create) {
 static int resolve_command(const char* name, char path[FS_MAX_PATH]) {
     const char* directories[] = {"", "/usr/bin/", "/usr/sbin/"};
     const char* extensions[] = {"", ".bin", ".BIN"};
+#ifdef NIXEL_ARM
+    const char* arm_extensions[] = {"_arm.bin", "_ARM.BIN"};
+#endif
     char candidate[FS_MAX_PATH];
     unsigned length = 0;
     unsigned directory_count = user_uid() == USER_ROOT ? 3 : 2;
@@ -116,6 +119,17 @@ static int resolve_command(const char* name, char path[FS_MAX_PATH]) {
                       sizeof(candidate) - prefix - length);
             if (resolve_path(candidate, path, 0)) return 1;
         }
+#ifdef NIXEL_ARM
+        for (unsigned ext = 0; ext < 2; ext++) {
+            unsigned suffix = 8;
+            if (prefix + length + suffix >= sizeof(candidate)) continue;
+            copy_text(candidate, directories[dir], sizeof(candidate));
+            copy_text(candidate + prefix, name, sizeof(candidate) - prefix);
+            copy_text(candidate + prefix + length, arm_extensions[ext],
+                      sizeof(candidate) - prefix - length);
+            if (resolve_path(candidate, path, 0)) return 1;
+        }
+#endif
     }
     return 0;
 }

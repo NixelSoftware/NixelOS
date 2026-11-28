@@ -3,6 +3,7 @@
 #define MMIO_BASE   0x0A000000u
 #define MMIO_STRIDE 0x200u
 #define MMIO_SLOTS  32u
+#define MAX_DEVICES 4u
 
 #define REG_MAGIC        0x000u
 #define REG_VERSION      0x004u
@@ -65,27 +66,34 @@ struct vring_used {
     uint16_t avail_event;
 } __attribute__((aligned(4)));
 
-static uint32_t mmio_base;
-static uint16_t last_used;
+static uint32_t mmio_bases[MAX_DEVICES];
+static uint16_t last_used[MAX_DEVICES];
+static int ready[MAX_DEVICES];
+static uint32_t device_count;
 static int shifted;
-static int ready;
 
-static struct vring_desc desc[VRING_NUM] __attribute__((aligned(16)));
-static struct vring_avail avail __attribute__((aligned(4096)));
-static struct vring_used used __attribute__((aligned(4096)));
-static struct input_event events_buf[VRING_NUM] __attribute__((aligned(8)));
+static struct vring_desc desc[MAX_DEVICES][VRING_NUM] __attribute__((aligned(16)));
+static struct vring_avail avail[MAX_DEVICES] __attribute__((aligned(4096)));
+static struct vring_used used[MAX_DEVICES] __attribute__((aligned(4096)));
+static struct input_event events[MAX_DEVICES][VRING_NUM] __attribute__((aligned(8)));
 
-static inline void wr(uint32_t reg, uint32_t value) {
-    *(volatile uint32_t*)(mmio_base + reg) = value;
+static inline void wr(uint32_t base, uint32_t reg, uint32_t value) {
+    *(volatile uint32_t*)(base + reg) = value;
 }
 
-static inline uint32_t rd(uint32_t reg) {
-    return *(volatile uint32_t*)(mmio_base + reg);
+static inline uint32_t rd(uint32_t base, uint32_t reg) {
+    return *(volatile uint32_t*)(base + reg);
 }
 
 static inline void dmb(void) { __asm__ volatile ("dmb" : : : "memory"); }
 
-static int find_device(void) {
+static int base_in_use(uint32_t base) {
+    for (uint32_t i = 0; i < device_count; i++)
+        if (mmio_bases[i] == base) return 1;
+    return 0;
+}
+
+static int find_device(uint32_t* out) {
     for (uint32_t i = 0; i < MMIO_SLOTS; i++) {
         uint32_t base = MMIO_BASE + i * MMIO_STRIDE;
         if (*(volatile uint32_t*)(base + REG_MAGIC) != 0x74726976u)
@@ -94,10 +102,92 @@ static int find_device(void) {
             continue;
         if (*(volatile uint32_t*)(base + REG_DEVICE_ID) != INPUT_DEVICE_ID)
             continue;
-        mmio_base = base;
+        if (base_in_use(base)) continue;
+        *out = base;
         return 1;
     }
     return 0;
+}
+
+static int setup_device(uint32_t slot, uint32_t base) {
+    wr(base, REG_STATUS, 0);
+    wr(base, REG_STATUS, STATUS_ACK);
+    wr(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER);
+
+    wr(base, REG_DEV_FEAT_SEL, 1);
+    (void)rd(base, REG_DEV_FEAT);
+    wr(base, REG_DRV_FEAT_SEL, 1);
+    wr(base, REG_DRV_FEAT, 1u);
+    wr(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEATURES_OK);
+
+    wr(base, REG_QUEUE_SEL, 0);
+    if (!rd(base, REG_QUEUE_MAX)) return 0;
+    wr(base, REG_QUEUE_NUM, VRING_NUM);
+    wr(base, REG_DESC_LOW, (uint32_t)desc[slot]);
+    wr(base, REG_DESC_HIGH, 0);
+    wr(base, REG_AVAIL_LOW, (uint32_t)&avail[slot]);
+    wr(base, REG_AVAIL_HIGH, 0);
+    wr(base, REG_USED_LOW, (uint32_t)&used[slot]);
+    wr(base, REG_USED_HIGH, 0);
+    wr(base, REG_QUEUE_READY, 1);
+    wr(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEATURES_OK | STATUS_DRIVER_OK);
+
+    for (uint32_t i = 0; i < VRING_NUM; i++) {
+        desc[slot][i].addr = (uint32_t)&events[slot][i];
+        desc[slot][i].len = sizeof(struct input_event);
+        desc[slot][i].flags = DESC_F_WRITE;
+        desc[slot][i].next = 0;
+        avail[slot].ring[i] = (uint16_t)i;
+    }
+    last_used[slot] = 0;
+    dmb();
+    avail[slot].idx = VRING_NUM;
+    dmb();
+    wr(base, REG_QUEUE_NOTIFY, 0);
+    ready[slot] = 1;
+    return 1;
+}
+
+int virtio_input_init(void) {
+    device_count = 0;
+    while (device_count < MAX_DEVICES) {
+        uint32_t base;
+        if (!find_device(&base)) break;
+        if (!setup_device(device_count, base)) break;
+        mmio_bases[device_count++] = base;
+    }
+    return (int)device_count;
+}
+
+uint32_t virtio_input_device_count(void) {
+    return device_count;
+}
+
+int virtio_input_poll_raw(uint32_t device, virtio_input_event_t* out,
+                          uint32_t capacity) {
+    if (device >= device_count || !ready[device]) return 0;
+    uint32_t count = 0;
+    while (used[device].idx != last_used[device] && count < capacity) {
+        dmb();
+        uint32_t id = used[device].ring[last_used[device] % VRING_NUM].id;
+        last_used[device]++;
+        if (id < VRING_NUM) {
+            const struct input_event* ev = &events[device][id];
+            if (out) {
+                out[count].type = ev->type;
+                out[count].code = ev->code;
+                out[count].value = ev->value;
+            }
+            count++;
+            avail[device].ring[avail[device].idx % VRING_NUM] = (uint16_t)id;
+            dmb();
+            avail[device].idx++;
+            dmb();
+            wr(mmio_bases[device], REG_QUEUE_NOTIFY, 0);
+        }
+    }
+    dmb();
+    return (int)count;
 }
 
 static char translate(uint16_t code, int shift) {
@@ -142,82 +232,15 @@ static char translate(uint16_t code, int shift) {
     }
 }
 
-int virtio_input_init(void) {
-    if (!find_device()) return 0;
-
-    wr(REG_STATUS, 0);
-    wr(REG_STATUS, STATUS_ACK);
-    wr(REG_STATUS, STATUS_ACK | STATUS_DRIVER);
-
-    wr(REG_DEV_FEAT_SEL, 1);
-    (void)rd(REG_DEV_FEAT);
-    wr(REG_DRV_FEAT_SEL, 1);
-    wr(REG_DRV_FEAT, 1u);
-    wr(REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEATURES_OK);
-
-    wr(REG_QUEUE_SEL, 0);
-    if (!rd(REG_QUEUE_MAX)) return 0;
-    wr(REG_QUEUE_NUM, VRING_NUM);
-    wr(REG_DESC_LOW, (uint32_t)desc);
-    wr(REG_DESC_HIGH, 0);
-    wr(REG_AVAIL_LOW, (uint32_t)&avail);
-    wr(REG_AVAIL_HIGH, 0);
-    wr(REG_USED_LOW, (uint32_t)&used);
-    wr(REG_USED_HIGH, 0);
-    wr(REG_QUEUE_READY, 1);
-    wr(REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEATURES_OK | STATUS_DRIVER_OK);
-
-    for (uint32_t i = 0; i < VRING_NUM; i++) {
-        desc[i].addr = (uint32_t)&events_buf[i];
-        desc[i].len = sizeof(struct input_event);
-        desc[i].flags = DESC_F_WRITE;
-        desc[i].next = 0;
-        avail.ring[i] = (uint16_t)i;
-    }
-    last_used = 0;
-    dmb();
-    avail.idx = VRING_NUM;
-    dmb();
-    wr(REG_QUEUE_NOTIFY, 0);
-    ready = 1;
-    return 1;
-}
-
-int virtio_input_poll_raw(virtio_input_event_t* events, uint32_t capacity) {
-    uint32_t count = 0;
-    if (!ready) return 0;
-    while (used.idx != last_used && count < capacity) {
-        dmb();
-        uint32_t id = used.ring[last_used % VRING_NUM].id;
-        last_used++;
-        if (id < VRING_NUM) {
-            const struct input_event* ev = &events_buf[id];
-            if (events) {
-                events[count].type = ev->type;
-                events[count].code = ev->code;
-                events[count].value = ev->value;
-            }
-            count++;
-            avail.ring[avail.idx % VRING_NUM] = (uint16_t)id;
-            dmb();
-            avail.idx++;
-            dmb();
-            wr(REG_QUEUE_NOTIFY, 0);
-        }
-    }
-    dmb();
-    return (int)count;
-}
-
 int virtio_input_poll(char* buffer, uint32_t capacity) {
     uint32_t count = 0;
-    if (!ready) return 0;
-    while (used.idx != last_used) {
+    if (!device_count || !ready[0]) return 0;
+    while (used[0].idx != last_used[0]) {
         dmb();
-        uint32_t id = used.ring[last_used % VRING_NUM].id;
-        last_used++;
+        uint32_t id = used[0].ring[last_used[0] % VRING_NUM].id;
+        last_used[0]++;
         if (id < VRING_NUM) {
-            const struct input_event* ev = &events_buf[id];
+            const struct input_event* ev = &events[0][id];
             if (ev->type == EV_KEY) {
                 if (ev->code == KEY_LEFTSHIFT || ev->code == KEY_RIGHTSHIFT) {
                     shifted = ev->value != 0;
@@ -227,11 +250,11 @@ int virtio_input_poll(char* buffer, uint32_t capacity) {
                         buffer[count++] = c;
                 }
             }
-            avail.ring[avail.idx % VRING_NUM] = (uint16_t)id;
+            avail[0].ring[avail[0].idx % VRING_NUM] = (uint16_t)id;
             dmb();
-            avail.idx++;
+            avail[0].idx++;
             dmb();
-            wr(REG_QUEUE_NOTIFY, 0);
+            wr(mmio_bases[0], REG_QUEUE_NOTIFY, 0);
         }
     }
     dmb();

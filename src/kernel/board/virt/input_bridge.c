@@ -1,25 +1,38 @@
 #include "types.h"
 #include "virtio_input.h"
 #include "drivers/ps2.h"
+#include "../../../system/services/input/input.h"
 
+#define EV_SYN 0u
 #define EV_KEY 1u
-#define QUEUE_SIZE 64
+#define EV_ABS 3u
+#define ABS_X 0u
+#define ABS_Y 1u
+#define BTN_LEFT 0x110u
+#define BTN_RIGHT 0x111u
+#define BTN_MIDDLE 0x112u
 
-static uint8_t queue[QUEUE_SIZE];
-static unsigned queue_head, queue_tail;
+#define KEY_QUEUE 64u
 
-static int queue_push(uint8_t value) {
-    unsigned next = (queue_head + 1u) % QUEUE_SIZE;
-    if (next == queue_tail) return 0;
-    queue[queue_head] = value;
-    queue_head = next;
+static uint8_t key_queue[KEY_QUEUE];
+static unsigned key_head, key_tail;
+
+static int32_t abs_x = -1, abs_y = -1;
+static uint8_t buttons;
+static int abs_dirty, button_dirty;
+
+static int key_push(uint8_t value) {
+    unsigned next = (key_head + 1u) % KEY_QUEUE;
+    if (next == key_tail) return 0;
+    key_queue[key_head] = value;
+    key_head = next;
     return 1;
 }
 
-static int queue_pop(void) {
-    if (queue_tail == queue_head) return -1;
-    uint8_t value = queue[queue_tail];
-    queue_tail = (queue_tail + 1u) % QUEUE_SIZE;
+static int key_pop(void) {
+    if (key_tail == key_head) return -1;
+    uint8_t value = key_queue[key_tail];
+    key_tail = (key_tail + 1u) % KEY_QUEUE;
     return value;
 }
 
@@ -77,30 +90,67 @@ static uint16_t set1_scancode(uint16_t code, int* extended) {
     }
 }
 
-static void translate_event(const virtio_input_event_t* event) {
-    if (!event || event->type != EV_KEY) return;
+static void handle_event(const virtio_input_event_t* event) {
+    if (event->type == EV_ABS) {
+        if (event->code == ABS_X) { abs_x = event->value; abs_dirty = 1; }
+        else if (event->code == ABS_Y) { abs_y = event->value; abs_dirty = 1; }
+        return;
+    }
+    if (event->type != EV_KEY) return;
+    if (event->code >= BTN_LEFT && event->code <= BTN_MIDDLE) {
+        uint8_t bit = event->code == BTN_LEFT ? 1u :
+                      event->code == BTN_RIGHT ? 2u : 4u;
+        if (event->value) buttons |= bit;
+        else buttons &= (uint8_t)~bit;
+        button_dirty = 1;
+        return;
+    }
     int extended;
     uint16_t code = set1_scancode(event->code, &extended);
     if (!code) return;
-    if (extended) queue_push(0xE0);
-    queue_push((uint8_t)(event->value ? code : (code | 0x80u)));
+    if (extended) key_push(0xE0);
+    key_push((uint8_t)(event->value ? code : (code | 0x80u)));
+}
+
+static void enqueue_pointer(void) {
+    if (!abs_dirty && !button_dirty) return;
+    int32_t width = screen_width > 0 ? screen_width : 640;
+    int32_t height = screen_height > 0 ? screen_height : 480;
+    int32_t x = abs_x < 0 ? width / 2 : abs_x;
+    int32_t y = abs_y < 0 ? height / 2 : abs_y;
+    x = (x * (width - 1)) / 32767;
+    y = (y * (height - 1)) / 32767;
+    if (x < 0) x = 0;
+    if (x >= width) x = width - 1;
+    if (y < 0) y = 0;
+    if (y >= height) y = height - 1;
+    os_input_event_t event = {0};
+    event.type = OS_INPUT_MOUSE_ABS;
+    event.mouse_x = x;
+    event.mouse_y = y;
+    event.mouse_buttons = buttons;
+    input_enqueue_event(&event);
+    abs_dirty = button_dirty = 0;
 }
 
 static void pump(void) {
-    virtio_input_event_t events[8];
-    int count;
-    while ((count = virtio_input_poll_raw(events, 8)) > 0)
-        for (int i = 0; i < count; i++) translate_event(&events[i]);
+    virtio_input_event_t events[16];
+    for (uint32_t device = 0; device < virtio_input_device_count(); device++) {
+        int count;
+        while ((count = virtio_input_poll_raw(device, events, 16)) > 0)
+            for (int i = 0; i < count; i++) handle_event(&events[i]);
+    }
+    enqueue_pointer();
 }
 
 uint8_t ps2_controller_status(void) {
-    if (queue_head == queue_tail) pump();
-    return queue_head != queue_tail ? 0x01u : 0;
+    pump();
+    return key_tail != key_head ? 0x01u : 0;
 }
 
 uint8_t ps2_controller_read_data(void) {
-    if (queue_head == queue_tail) pump();
-    int value = queue_pop();
+    pump();
+    int value = key_pop();
     return value < 0 ? 0 : (uint8_t)value;
 }
 

@@ -444,7 +444,7 @@ src/kernel/main.o src/system/init/main.o: src/system/init/nixinit.h
 .gui-config: FORCE_IMAGE_CONFIG
 	$(PYTHON) -c "from pathlib import Path; p=Path('.gui-config'); value='$(NOGUI)'; p.write_text(value) if not p.exists() or p.read_text()!=value else None"
 
-os.img: .gui-config firmware $(FIRMWARE_INPUTS) $(DOOM_WADS) $(RESOURCE_AUDIO) resources/chess.bmp resources/twoballs.bmp resources/purpleaero.bmp resources/nixel.bmp $(wildcard resources/sdk/*) src/sdk/nixel.h src/sdk/components.h resources Makefile src/boot.bin src/boot_stage2.bin src/kernel/kernel.bin $(APP_BINS) mkext4.py tools/disk_layout.py tools/ext4_builder.py
+os.img: .gui-config firmware $(FIRMWARE_INPUTS) $(DOOM_WADS) $(RESOURCE_AUDIO) resources/chess.bmp resources/twoballs.bmp resources/purpleaero.bmp resources/nixel.bmp $(wildcard resources/sdk/*) src/sdk/nixel.h src/sdk/components.h resources Makefile src/boot.bin src/boot_stage2.bin src/kernel/kernel.bin $(APP_BINS) $(wildcard *_arm.bin) mkext4.py tools/disk_layout.py tools/ext4_builder.py
 	$(PYTHON) mkext4.py os.img.new $(if $(filter 1,$(NOGUI)),-nogui,)
 	$(PYTHON) -c "from pathlib import Path; Path('os.img.new').replace('os.img')"
 	$(MAKE) clean-build
@@ -768,11 +768,17 @@ ARM_BUILD := build/arm
 ARM_BOARD_SRC := src/kernel/board/virt
 ARM_GEN_SRC := src/kernel
 ARM_LDSCRIPT := $(ARCH_DIR)/kernel-virt.ld
+ARM_TOOL_PREFIX := $(patsubst %gcc,%,$(patsubst %gcc.exe,%,$(ARM_CC)))
+ifeq ($(suffix $(ARM_CC)),.exe)
+  ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy.exe
+else
+  ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy
+endif
 
 ARM_CFLAGS := -mcpu=cortex-a15 -marm -mfloat-abi=soft -O2 -g \
               -DSTARTUP_TRACE=0 -ffreestanding -fno-pie -fno-common -fno-builtin \
               -Wall -Wextra -nostdlib -Wa,--noexecstack \
-              -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts
+              -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts -DNIXEL_ARM=1
 
 ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
                $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
@@ -783,6 +789,11 @@ ARM_CORE_SRC := \
   src/kernel/main.c src/kernel/startup_trace.c src/kernel/syscall.c \
   src/kernel/login.c src/kernel/bootlog.c \
   src/system/init/main.c \
+  src/kernel/net/ipv4.c src/kernel/net/etherframe.c src/kernel/net/arp.c \
+  src/kernel/net/udp.c src/kernel/net/icmp.c src/kernel/net/tcp.c \
+  src/kernel/net/ntp.c src/kernel/net/dhcp.c src/kernel/net/dns.c \
+  src/system/shell/commands.c src/system/shell/network_commands.c \
+  src/system/shell/wifi_commands.c \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
@@ -812,12 +823,13 @@ ARM_OBJS := \
   $(ARM_BUILD)/sched_wide.o $(ARM_BUILD)/memory.o $(ARM_BUILD)/mutex.o $(ARM_BUILD)/fs.o \
   $(ARM_BUILD)/paging.o $(ARM_BUILD)/video.o $(ARM_BUILD)/display.o \
   $(ARM_BUILD)/users.o $(ARM_BUILD)/hw_stubs.o $(ARM_CORE_OBJS) $(ARM_WOLF_OBJ) \
+  $(ARM_BUILD)/rtc.o $(ARM_BUILD)/virtio_rng.o $(ARM_BUILD)/net.o $(ARM_BUILD)/virtio_net.o \
   $(ARM_BUILD)/serial.o $(ARM_BUILD)/virtio_gpu.o $(ARM_BUILD)/virtio_input.o \
   $(ARM_BUILD)/input_bridge.o $(ARM_BUILD)/virtio_blk.o \
   $(ARM_BUILD)/fbcon.o $(ARM_BUILD)/shell.o $(ARM_BUILD)/font_8x8.o \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o
 
-.PHONY: arm-kernel run-arm clean-arm
+.PHONY: arm-kernel run-arm run-arm-gui clean-arm
 
 arm-kernel: $(ARM_BUILD)/kernel-virt.elf
 
@@ -913,6 +925,16 @@ $(ARM_BUILD)/virtio_gpu.o: $(ARM_BOARD_SRC)/virtio_gpu.c $(ARM_BOARD_SRC)/virtio
 $(ARM_BUILD)/virtio_input.o: $(ARM_BOARD_SRC)/virtio_input.c $(ARM_BOARD_SRC)/virtio_input.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
+$(ARM_BUILD)/rtc.o: $(ARM_BOARD_SRC)/rtc.c $(ARM_GEN_SRC)/drivers/rtc.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+$(ARM_BUILD)/virtio_rng.o: $(ARM_BOARD_SRC)/virtio_rng.c $(ARM_BOARD_SRC)/virtio_rng.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+$(ARM_BUILD)/net.o: $(ARM_BOARD_SRC)/net.c $(ARM_BOARD_SRC)/virtio_net.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+
+$(ARM_BUILD)/virtio_net.o: $(ARM_BOARD_SRC)/virtio_net.c $(ARM_BOARD_SRC)/virtio_net.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+
 $(ARM_BUILD)/input_bridge.o: $(ARM_BOARD_SRC)/input_bridge.c $(ARM_BOARD_SRC)/virtio_input.h $(ARM_GEN_SRC)/drivers/ps2.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
 
@@ -931,12 +953,59 @@ $(ARM_BUILD)/font_8x8.o: src/system/graphics/fonts/font_8x8.c src/system/graphic
 $(ARM_BUILD)/kernel-virt.elf: $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
 	$(ARM_CC) $(ARM_CFLAGS) -T $(ARM_LDSCRIPT) $(ARM_OBJS) -o $@ -Wl,--build-id=none -lgcc
 
+ARM_APP_NAMES := userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc
+ARM_APP_BINS := $(addsuffix _arm.bin,$(ARM_APP_NAMES))
+
+.PHONY: arm-apps
+arm-apps: $(ARM_APP_BINS)
+
+ARM_APP_DIR := $(ARM_BUILD)/app
+ARM_APP_CFLAGS := -mcpu=cortex-a15 -marm -mfloat-abi=soft -O2 -ffreestanding \
+  -fno-pie -fno-builtin -nostdlib -Isrc/kernel -Isrc/system/user -Isrc/system/graphics/fonts
+
+$(ARM_APP_DIR):
+	$(PYTHON) -c "from pathlib import Path; Path('$@').mkdir(parents=True, exist_ok=True)"
+
+$(ARM_APP_DIR)/crt0.o: src/system/user/crt0_arm.S | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
+
+$(ARM_APP_DIR)/runtime.o: src/system/user/runtime.c | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
+
+$(ARM_APP_DIR)/chess_engine.o: src/apps/chess/engine.c | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
+
+chess_arm.bin: $(ARM_APP_DIR)/chess_engine.o
+ncc_arm.bin: $(ARM_APP_DIR)/ncc_compiler.o $(ARM_APP_DIR)/ncc_design.o $(ARM_APP_DIR)/ncc_project.o
+
+$(ARM_APP_DIR)/ncc_%.o: src/sdk/%.c | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
+
+$(ARM_APP_DIR)/%.o: src/apps/%/main.c src/system/user/sys_api.h src/system/user/arch_syscall.h | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
+
+$(ARM_APP_BINS): %_arm.bin: $(ARM_APP_DIR)/crt0.o $(ARM_APP_DIR)/%.o $(ARM_APP_DIR)/runtime.o src/system/user/app_arm.ld
+	$(ARM_CC) $(ARM_APP_CFLAGS) -T src/system/user/app_arm.ld -e _start $(filter %.o,$^) -o $(ARM_APP_DIR)/$*_arm.elf -lgcc
+	$(ARM_OBJCOPY) -O binary $(ARM_APP_DIR)/$*_arm.elf $@
+
 run-arm: $(ARM_BUILD)/kernel-virt.elf
 	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display none -monitor none -serial stdio \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
-		-device virtio-keyboard-device \
+		-device virtio-keyboard-device -device virtio-tablet-device \
+		-device virtio-rng-device \
+		-netdev user,id=net0 -device virtio-net-device,netdev=net0 \
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $<
+
+run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
+	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display gtk -name NixelOS-ARM \
+		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
+		-device virtio-keyboard-device -device virtio-tablet-device \
+		-device virtio-rng-device \
+		-netdev user,id=net0 -device virtio-net-device,netdev=net0 \
+		-drive file=os.img,format=raw,if=none,id=vblk \
+		-device virtio-blk-device,drive=vblk -kernel $< \
+		-serial file:$(ARM_BUILD)/run-serial.log
 
 clean-arm:
 	$(PYTHON) -c "from pathlib import Path; [p.unlink(missing_ok=True) for p in Path('$(ARM_BUILD)').glob('*')]"

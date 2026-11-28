@@ -5,10 +5,29 @@
 #include "virtio_gpu.h"
 #include "virtio_input.h"
 #include "virtio_blk.h"
+#include "virtio_rng.h"
 #include "arch/arch.h"
 #include "task.h"
+#include "../../../system/graphics/dialog/crash_dialog.h"
+
+extern user_crash_info_t last_user_crash;
 
 extern void kernel_main(const arch_boot_info_t* boot);
+
+void arm_user_fault(uint32_t vector, uint32_t lr) {
+    uint32_t far = 0, fsr;
+    if (vector == 3u)
+        __asm__ volatile ("mrc p15, 0, %0, c6, c0, 2" : "=r"(far));
+    else
+        __asm__ volatile ("mrc p15, 0, %0, c6, c0, 0" : "=r"(far));
+    __asm__ volatile ("mrc p15, 0, %0, c5, c0, 0" : "=r"(fsr));
+    last_user_crash.active = 1;
+    last_user_crash.vector = vector;
+    last_user_crash.eip = lr - 4u;
+    last_user_crash.err_code = fsr;
+    last_user_crash.cr2 = far;
+    arch_user_exit_requested = 0;
+}
 
 static void put_hex(uint32_t value) {
     static const char digits[] = "0123456789ABCDEF";
@@ -18,8 +37,10 @@ static void put_hex(uint32_t value) {
 }
 
 __attribute__((noreturn)) void arm_exception(uint32_t vector, uint32_t lr) {
-    uint32_t ifar, spsr;
+    uint32_t ifar, dfar, fsr, spsr;
     __asm__ volatile ("mrc p15, 0, %0, c6, c0, 2" : "=r"(ifar));
+    __asm__ volatile ("mrc p15, 0, %0, c6, c0, 0" : "=r"(dfar));
+    __asm__ volatile ("mrc p15, 0, %0, c5, c0, 0" : "=r"(fsr));
     __asm__ volatile ("mrs %0, spsr" : "=r"(spsr));
     virt_serial_write("\nEXCEPTION ");
     virt_serial_putc((char)('0' + vector));
@@ -27,6 +48,10 @@ __attribute__((noreturn)) void arm_exception(uint32_t vector, uint32_t lr) {
     put_hex(lr);
     virt_serial_write(" ifar=");
     put_hex(ifar);
+    virt_serial_write(" dfar=");
+    put_hex(dfar);
+    virt_serial_write(" fsr=");
+    put_hex(fsr);
     virt_serial_write(" spsr=");
     put_hex(spsr);
     if (current_task) {
@@ -49,11 +74,28 @@ __attribute__((noreturn)) void arm_main(uint32_t dtb) {
     put_hex(arm_mmu_sctlr());
     virt_serial_write("\n");
 
-    int gpu = virtio_gpu_init(640, 480);
+    int gpu = virtio_gpu_init(1280, 800);
     int input = virtio_input_init();
     int blk = virtio_blk_init();
-    virt_serial_write(gpu ? "GPU: virtio-gpu 640x480\n" : "GPU: not found\n");
-    virt_serial_write(input ? "Input: virtio-keyboard\n" : "Input: none\n");
+    int rng = virtio_rng_init();
+    if (gpu) {
+        virt_serial_write("GPU: virtio-gpu ");
+        put_hex(virtio_gpu_width());
+        virt_serial_write("x");
+        put_hex(virtio_gpu_height());
+        virt_serial_write("\n");
+    } else {
+        virt_serial_write("GPU: not found\n");
+    }
+    virt_serial_write("Input: virtio-input devices=");
+    put_hex((uint32_t)input);
+    virt_serial_write("\n");
+    virt_serial_write(rng ? "RNG: virtio-rng\n" : "RNG: none\n");
+    if (rng) {
+        uint8_t probe[4];
+        int got = virtio_rng_read(probe, sizeof(probe));
+        virt_serial_write(got == (int)sizeof(probe) ? "RNG: read ok\n" : "RNG: read failed\n");
+    }
 
     if (blk) {
         static uint8_t mbr[512] __attribute__((aligned(512)));

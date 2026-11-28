@@ -91,7 +91,7 @@ void task_preempt_point(void) {
     if (!current_task || !scheduler_running() || current_task->preempt_count ||
         !scheduler_need_reschedule()) return;
     uint32_t flags = task_irq_save();
-    if (flags & 0x200u) task_yield();
+    if (arch_irq_were_enabled(flags)) task_yield();
     task_irq_restore(flags);
 }
 void task_sleep_ms(uint32_t milliseconds) {

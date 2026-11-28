@@ -1308,8 +1308,20 @@ static int pointer_in_active_app(void) {
 }
 
 static void handle_mouse_event(const os_input_event_t* event) {
-    mouse_x += event->mouse_dx;
-    mouse_y -= event->mouse_dy;
+    int32_t dx, dy;
+    if (event->type == OS_INPUT_MOUSE_ABS) {
+        int32_t nx = event->mouse_x;
+        int32_t ny = event->mouse_y;
+        dx = nx - mouse_x;
+        dy = -(ny - mouse_y);
+        mouse_x = nx;
+        mouse_y = ny;
+    } else {
+        dx = event->mouse_dx;
+        dy = event->mouse_dy;
+        mouse_x += dx;
+        mouse_y -= dy;
+    }
     if (mouse_x < 0) mouse_x = 0;
     if (mouse_x > SCREEN_WIDTH - 12) mouse_x = SCREEN_WIDTH - 12;
     if (mouse_y < 0) mouse_y = 0;
@@ -1360,7 +1372,7 @@ static void handle_mouse_event(const os_input_event_t* event) {
         return;
     }
 
-    if (event->mouse_dx || event->mouse_dy) {
+    if (dx || dy) {
         if (resizing_user && left) {
             user_window_slot_t* slot = user_slot_for_window(resizing_user);
             if (slot && slot->active && !slot->fullscreen) {
@@ -1394,8 +1406,8 @@ static void handle_mouse_event(const os_input_event_t* event) {
                 if (windows[i] != dragging_window ||
                     window_directories[i] != dragging_directory) continue;
                 uint32_t previous = window_context_enter(i);
-                windows[i]->x += event->mouse_dx;
-                windows[i]->y -= event->mouse_dy;
+                windows[i]->x += dx;
+                windows[i]->y -= dy;
                 if (windows[i]->y < 0) windows[i]->y = 0;
                 if (windows[i]->y > WM_TASKBAR_Y - 24)
                     windows[i]->y = WM_TASKBAR_Y - 24;
@@ -1747,7 +1759,7 @@ void wm_poll(void) {
         startup_trace_event(TR_PHASE_OUT,TR_PHASE_INPUT,available,0);
         if (!available) break;
         startup_trace_event(TR_PHASE_IN,TR_PHASE_EVENT,event.type,0);
-        if (event.type == OS_INPUT_MOUSE) { mouse++; handle_mouse_event(&event); }
+        if (event.type == OS_INPUT_MOUSE || event.type == OS_INPUT_MOUSE_ABS) { mouse++; handle_mouse_event(&event); }
         else if (event.type == OS_INPUT_KEY) { keys++; handle_key_event(&event); }
         startup_trace_event(TR_PHASE_OUT,TR_PHASE_EVENT,event.type,0);
     }

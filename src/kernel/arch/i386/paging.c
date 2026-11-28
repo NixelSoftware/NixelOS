@@ -405,6 +405,22 @@ uint32_t arch_current_address_space(void) {
     return active_directory;
 }
 
+int arch_user_range_valid(uint32_t address, uint32_t length, int writable) {
+    if (!length) return 0;
+    uint32_t mask = writable ? 0x7u : 0x5u;
+    uint32_t* directory = (uint32_t*)active_directory;
+    uint32_t end = address + length - 1u;
+    for (uint32_t page = address & ~(PAGE_SIZE - 1u);; page += PAGE_SIZE) {
+        uint32_t pde = directory[page >> 22];
+        if ((pde & mask) != mask) return 0;
+        uint32_t* table = (uint32_t*)(pde & 0xFFFFF000u);
+        uint32_t pte = table[(page >> 12) & 0x3FFu];
+        if ((pte & mask) != mask) return 0;
+        if (page >= (end & ~(PAGE_SIZE - 1u))) break;
+    }
+    return 1;
+}
+
 uint32_t arch_kernel_address_space(void) {
     return (uint32_t)page_directory;
 }
@@ -472,4 +488,26 @@ int arch_address_space_map(arch_address_space_t* space, uint32_t virt,
 uint32_t arch_address_space_root(const arch_address_space_t* space) {
     if (!space) return 0;
     return (uint32_t)((const struct arch_address_space*)space)->space.directory;
+}
+
+int arch_address_space_protect(arch_address_space_t* space, uint32_t virt,
+                               uint32_t length, int writable, int executable) {
+    (void)executable;
+    if (!space || !length || (virt & (PAGE_SIZE - 1u)) ||
+        (length & (PAGE_SIZE - 1u))) return -1;
+    uint32_t* directory = ((struct arch_address_space*)space)->space.directory;
+    if (!directory) return -1;
+    for (uint32_t offset = 0; offset < length; offset += PAGE_SIZE) {
+        uint32_t address = virt + offset;
+        uint32_t pde = directory[address >> 22];
+        if (!(pde & 1u)) return -1;
+        uint32_t* table = (uint32_t*)(pde & 0xFFFFF000u);
+        uint32_t* pte = &table[(address >> 12) & 0x3FFu];
+        if (!(*pte & 1u)) return -1;
+        if (writable) *pte |= 0x2u;
+        else *pte &= ~0x2u;
+        *pte |= 0x4u;
+    }
+    if (active_directory == (uint32_t)directory) arch_flush_tlb();
+    return 0;
 }

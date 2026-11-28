@@ -106,6 +106,27 @@ static int app_instance_reserve(void) {
     return -1;
 }
 
+static int read_candidate(os_api_t* api, const char* path) {
+    if (!fs_access(path, FS_ACCESS_READ | FS_ACCESS_EXEC)) return -1;
+    return api->fs.read(path, (uint8_t*)APP_VIRTUAL_BASE, APP_LOAD_LIMIT);
+}
+
+#ifdef NIXEL_ARM
+static int arm_variant(const char* path, char out[FS_MAX_PATH]) {
+    unsigned n = 0;
+    while (path[n] && n < FS_MAX_PATH - 1u) { out[n] = path[n]; n++; }
+    if (n >= 4u && out[n - 4u] == '.' &&
+        (out[n - 3u] | 32) == 'b' && (out[n - 2u] | 32) == 'i' &&
+        (out[n - 1u] | 32) == 'n')
+        n -= 4u;
+    if (n + 8u >= FS_MAX_PATH) return 0;
+    out[n++] = '_'; out[n++] = 'a'; out[n++] = 'r'; out[n++] = 'm';
+    out[n++] = '.'; out[n++] = 'b'; out[n++] = 'i'; out[n++] = 'n';
+    out[n] = 0;
+    return 1;
+}
+#endif
+
 static int read_app(os_api_t* api, const char* name, uint8_t* destination) {
     char path[FS_MAX_PATH];
     unsigned length = 0;
@@ -119,13 +140,20 @@ static int read_app(os_api_t* api, const char* name, uint8_t* destination) {
     }
     path[length] = 0;
     (void)destination;
-    int bytes = fs_access(path, FS_ACCESS_READ | FS_ACCESS_EXEC) ?
-        api->fs.read(path, (uint8_t*)APP_VIRTUAL_BASE, APP_LOAD_LIMIT) : -1;
+#ifdef NIXEL_ARM
+    {
+        char arm[FS_MAX_PATH];
+        if (arm_variant(path, arm)) {
+            int bytes = read_candidate(api, arm);
+            if (bytes > 0) return bytes;
+        }
+    }
+#endif
+    int bytes = read_candidate(api, path);
     if (bytes > 0) return bytes;
     path[length++] = '.'; path[length++] = 'b'; path[length++] = 'i'; path[length++] = 'n';
     path[length] = 0;
-    return fs_access(path, FS_ACCESS_READ | FS_ACCESS_EXEC) ?
-        api->fs.read(path, (uint8_t*)APP_VIRTUAL_BASE, APP_LOAD_LIMIT) : -1;
+    return read_candidate(api, path);
 }
 
 /* Runs on a private kernel stack, independently of the input callback that
@@ -200,15 +228,34 @@ static int app_loader_prepare(os_api_t* api, const char* name, const char* argum
     }
 
     app_header_t* header = (app_header_t*)APP_VIRTUAL_BASE;
-    if (header->magic != APP_HEADER_MAGIC ||
-        header->type != APP_TYPE_USER) {
+    int wx_layout = 0;
+    app_header_wx_t* wx = (app_header_wx_t*)header;
+    if (header->magic == APP_HEADER_MAGIC && header->type == APP_TYPE_USER_WX) {
+        uint32_t text_length = wx->text_end > APP_VIRTUAL_BASE ?
+            wx->text_end - APP_VIRTUAL_BASE : 0;
+        uint32_t data_length = wx->data_end > wx->text_end ?
+            wx->data_end - wx->text_end : 0;
+        if (bytes <= (int)sizeof(app_header_wx_t) ||
+            wx->text_end <= APP_VIRTUAL_BASE + sizeof(app_header_wx_t) ||
+            wx->data_end < wx->text_end || wx->bss_end < wx->data_end ||
+            (text_length & (PAGE_SIZE - 1u)) ||
+            (data_length & (PAGE_SIZE - 1u)) ||
+            wx->bss_end > APP_BSS_LIMIT) {
+            app_loader_context_leave(previous_directory);
+            instance->pending_release = 1;
+            app_loader_collect();
+            return -2;
+        }
+        wx_layout = 1;
+    } else if (header->magic != APP_HEADER_MAGIC || header->type != APP_TYPE_USER) {
         app_loader_context_leave(previous_directory);
         instance->pending_release = 1;
         app_loader_collect();
         return -2;
     }
 
-    instance->entry = APP_VIRTUAL_BASE + sizeof(app_header_t);
+    instance->entry = APP_VIRTUAL_BASE +
+        (wx_layout ? sizeof(app_header_wx_t) : sizeof(app_header_t));
     {
         uint32_t argument_length = 0;
         const char* source = arguments ? arguments : "";
@@ -231,6 +278,26 @@ static int app_loader_prepare(os_api_t* api, const char* name, const char* argum
         *(uint32_t*)user_stack = 0;
         *(uint32_t*)(user_stack + sizeof(uint32_t)) = user_arguments;
         instance->user_stack = user_stack;
+#ifdef NIXEL_ARM
+        if (wx_layout) {
+            uint32_t text_length = wx->text_end - APP_VIRTUAL_BASE;
+            uint32_t data_length = wx->data_end - wx->text_end;
+            uint32_t bss_length = (wx->bss_end - wx->data_end + PAGE_SIZE - 1u) &
+                                   ~(PAGE_SIZE - 1u);
+            arch_address_space_protect(instance->address_space, APP_VIRTUAL_BASE,
+                                       text_length, 0, 1);
+            if (data_length)
+                arch_address_space_protect(instance->address_space,
+                                           APP_VIRTUAL_BASE + text_length,
+                                           data_length, 1, 0);
+            if (bss_length)
+                arch_address_space_protect(instance->address_space,
+                                           APP_VIRTUAL_BASE + text_length + data_length,
+                                           bss_length, 1, 0);
+        }
+#endif
+        arch_address_space_protect(instance->address_space,
+                                   APP_BSS_LIMIT - PAGE_SIZE, PAGE_SIZE, 1, 0);
     }
     app_loader_context_leave(previous_directory);
     instance->running = 1;

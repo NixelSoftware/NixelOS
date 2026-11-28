@@ -46,7 +46,7 @@ static int can_queue(void) {
     if (!async_display || !scheduler_running()) return 0;
     uint32_t flags = task_irq_save();
     task_irq_restore(flags);
-    return arch_irq_were_enabled(flags); /* panic/early boot still present synchronously */
+    return arch_irq_were_enabled(flags);
 }
 static uint32_t* snapshot_pixel(uint32_t pixel) {
     return (uint32_t*)present_pages[pixel / (PAGE_SIZE / 4u)] + pixel % (PAGE_SIZE / 4u);

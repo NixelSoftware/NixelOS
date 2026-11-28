@@ -287,9 +287,14 @@ void login_screen_task(void* arg) {
         int available = input_poll_event(&event);
 
         if (available) {
-            if (event.type == OS_INPUT_MOUSE) {
-                mouse_x += event.mouse_dx;
-                mouse_y -= event.mouse_dy;
+            if (event.type == OS_INPUT_MOUSE || event.type == OS_INPUT_MOUSE_ABS) {
+                if (event.type == OS_INPUT_MOUSE_ABS) {
+                    mouse_x = event.mouse_x;
+                    mouse_y = event.mouse_y;
+                } else {
+                    mouse_x += event.mouse_dx;
+                    mouse_y -= event.mouse_dy;
+                }
                 if (mouse_x < 0) mouse_x = 0;
                 if (mouse_x > SCREEN_WIDTH - 12) mouse_x = SCREEN_WIDTH - 12;
                 if (mouse_y < 0) mouse_y = 0;

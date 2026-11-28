@@ -1,4 +1,5 @@
 #include "network_commands.h"
+#include "../../kernel/arch/arch.h"
 
 static os_api_t* network_api;
 static shell_output_fn command_output;
@@ -250,14 +251,14 @@ void shell_network_ping(const char* argument, shell_output_fn output) {
                 next_attempt = now + 10;
             }
             if (!sent) for (volatile uint32_t delay = 0; delay < 2000; delay++)
-                __asm__ volatile ("pause");
+                arch_cpu_relax();
         }
 
         while (sent && !ping_reply_received && network_api->network.get_ticks
                && tick_before(network_api->network.get_ticks(), deadline)) {
             if (network_api->network.net_poll) network_api->network.net_poll();
             for (volatile uint32_t delay = 0; delay < 2000; delay++)
-                __asm__ volatile ("pause");
+                arch_cpu_relax();
         }
 
         if (ping_reply_received) {
