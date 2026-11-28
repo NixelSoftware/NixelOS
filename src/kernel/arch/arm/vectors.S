@@ -84,7 +84,9 @@ _irq_entry:
 .ltorg
 
 _svc_entry:
-    push    {r4-r6, lr}
+    /* Only r0 returns a value: userspace expects r1-r3 to survive svc.
+     * Eight registers keep the stack 8-byte aligned. */
+    push    {r1-r6, r12, lr}
     cpsie   i
     mov     r12, r3
     mov     r4, r0
@@ -105,7 +107,7 @@ _svc_entry:
     ldr     r2, [r2]
     cmp     r2, #0
     bne     .Lsvc_exit
-    pop     {r4-r6, lr}
+    pop     {r1-r6, r12, lr}
     movs    pc, lr
 .Lsvc_exit:
     ldr     r2, =arch_user_exit_requested

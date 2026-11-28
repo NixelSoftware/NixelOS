@@ -1,8 +1,12 @@
 #include "audio.h"
 #include "../mutex.h"
+#ifdef NIXEL_ARM
+#include "../drivers/es1370.h"
+#else
 #include "../drivers/pc_speaker.h"
 #include "../drivers/sb16_driver.h"
 #include "../drivers/hda.h"
+#endif
 #include "../drivers/serial.h"
 
 static const audio_driver_ops_t* active_driver = 0;
@@ -29,6 +33,7 @@ static uint8_t opl_level(uint8_t value) {
     return (value & 0xC0u) | (attenuation > 63u ? 63u : attenuation);
 }
 
+#ifndef NIXEL_ARM
 static const audio_driver_ops_t sb16_ops = {
     .name      = "Sound Blaster 16",
     .opl_init = sb16_opl_init,
@@ -43,16 +48,21 @@ static const audio_driver_ops_t sb16_ops = {
     .interrupt = sb16_interrupt,
     .set_volume = sb16_set_volume
 };
+#endif
 
 void audio_hal_register(const audio_driver_ops_t* driver) {
     if (driver && device_count < 4) devices[device_count++] = driver;
 }
 void audio_hal_init(void) {
     device_count = 0;
+#ifdef NIXEL_ARM
+    if (es1370_probe() == 0) audio_hal_register(&es1370_ops);
+#else
     if (hda_probe() == 0) audio_hal_register(&hda_ops);
     if (sb16_probe() == 0) audio_hal_register(&sb16_ops);
     audio_hal_register(&pc_speaker_ops);
-    selected = 0; active_driver = devices[0];
+#endif
+    selected = 0; active_driver = device_count ? devices[0] : 0;
     audio_set_volume(volume);
 }
 uint32_t audio_device_count(void) { return device_count; }
