@@ -52,6 +52,8 @@ void arm_mmu_init(void) {
     map_range(0x08000000u, 0x00200000u, SEC_DEVICE);
     map_range(0x09000000u, 0x00100000u, SEC_DEVICE);
     map_range(0x0A000000u, 0x00100000u, SEC_DEVICE);
+    map_range(0x3EF00000u, 0x00100000u, SEC_DEVICE); /* PCI I/O ports */
+    map_range(0x3F000000u, 0x00100000u, SEC_DEVICE); /* PCI config, bus 0 */
     map_range(RAM_BASE, RAM_SIZE, SEC_NORMAL);
 
     write_ttbcr(0);

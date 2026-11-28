@@ -817,6 +817,8 @@ ARM_CORE_SRC := \
   src/system/init/splash/startscreen.c src/system/init/splash/logo_data.c \
   src/system/services/input/input.c src/system/loader/app_loader.c \
   src/kernel/drivers/display/font.c src/kernel/keyboard.c \
+  src/kernel/hal/audio.c src/kernel/drivers/es1370.c \
+  src/system/services/audio/mixer.c src/system/services/audio/system_sound.c \
   src/apps/notepad/notepad.c src/apps/viewer/viewer.c
 
 ARM_CORE_OBJS := $(patsubst src/%.c,$(ARM_BUILD)/obj/%.o,$(ARM_CORE_SRC))
@@ -844,7 +846,6 @@ ARM_OBJS := \
   $(ARM_BUILD)/input_bridge.o $(ARM_BUILD)/virtio_blk.o \
   $(ARM_BUILD)/fbcon.o $(ARM_BUILD)/shell.o $(ARM_BUILD)/font_8x8.o \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o
-endif
 
 .PHONY: arm-kernel run-arm run-arm-gui clean-arm
 
@@ -984,13 +985,21 @@ $(ARM_BUILD)/fbcon.o: $(ARM_BOARD_SRC)/fbcon.c $(ARM_BOARD_SRC)/fbcon.h $(ARM_BO
 $(ARM_BUILD)/shell.o: $(ARM_BOARD_SRC)/shell.c $(ARM_BOARD_SRC)/shell.h $(ARM_BOARD_SRC)/fbcon.h $(ARM_BOARD_SRC)/virtio_input.h $(ARM_GEN_SRC)/task.h $(ARCH_DIR)/timer.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
 
+$(ARM_BUILD)/virt_pci.o: $(ARM_BOARD_SRC)/virt_pci.c $(ARM_BOARD_SRC)/virt_pci.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/obj/kernel/hal/audio.o $(ARM_BUILD)/obj/kernel/drivers/es1370.o: \
+  src/kernel/hal/audio.h src/kernel/drivers/es1370.h $(ARM_BOARD_SRC)/virt_pci.h
+$(ARM_BUILD)/obj/kernel/hal/audio.o $(ARM_BUILD)/obj/kernel/syscall.o \
+  $(ARM_BUILD)/obj/system/services/audio/system_sound.o: .audio-debug-config
+
 $(ARM_BUILD)/font_8x8.o: src/system/graphics/fonts/font_8x8.c src/system/graphics/fonts/font_8x8.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 $(ARM_KERNEL): $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
 	$(ARM_CC) $(ARM_CFLAGS) -T $(ARM_LDSCRIPT) $(ARM_OBJS) -o $@ -Wl,--build-id=none -lgcc
 
-ARM_APP_NAMES := userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc
+ARM_APP_NAMES := sound userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc
 ARM_APP_BINS := $(addsuffix _arm.bin,$(ARM_APP_NAMES))
 
 .PHONY: arm-apps
@@ -1013,6 +1022,13 @@ $(ARM_APP_DIR)/chess_engine.o: src/apps/chess/engine.c | $(ARM_APP_DIR)
 	$(ARM_CC) $(ARM_APP_CFLAGS) -c $< -o $@
 
 chess_arm.bin: $(ARM_APP_DIR)/chess_engine.o
+$(ARM_APP_DIR)/mp3.o: src/apps/sound/mp3.c src/apps/sound/mp3.h src/apps/sound/upstream/minimp3.h src/apps/sound/compat/string.h src/apps/sound/compat/stdlib.h | $(ARM_APP_DIR)
+	$(ARM_CC) $(ARM_APP_CFLAGS) -Isrc/apps/sound/compat -c $< -o $@
+$(ARM_APP_DIR)/sound.o: src/apps/sound/mp3.h
+# Match types.h: newlib's stdint.h would otherwise make 32-bit types long.
+$(ARM_APP_DIR)/sound.o $(ARM_APP_DIR)/mp3.o: ARM_APP_CFLAGS += -U__INT32_TYPE__ -D__INT32_TYPE__=int \
+  -U__UINT32_TYPE__ "-D__UINT32_TYPE__=unsigned int"
+sound_arm.bin: $(ARM_APP_DIR)/mp3.o
 ncc_arm.bin: $(ARM_APP_DIR)/ncc_compiler.o $(ARM_APP_DIR)/ncc_design.o $(ARM_APP_DIR)/ncc_project.o
 
 $(ARM_APP_DIR)/ncc_%.o: src/sdk/%.c | $(ARM_APP_DIR)
@@ -1025,25 +1041,20 @@ $(ARM_APP_BINS): %_arm.bin: $(ARM_APP_DIR)/crt0.o $(ARM_APP_DIR)/%.o $(ARM_APP_D
 	$(ARM_CC) $(ARM_APP_CFLAGS) -T src/system/user/app_arm.ld -e _start $(filter %.o,$^) -o $(ARM_APP_DIR)/$*_arm.elf -lgcc
 	$(ARM_OBJCOPY) -O binary $(ARM_APP_DIR)/$*_arm.elf $@
 
-ifeq ($(BOARD),iphone3g)
-run-arm run-arm-gui:
-	@echo "BOARD=iphone3g has no QEMU runner; load $(ARM_KERNEL) on the device."
-	@exit 1
-else
-run-arm: $(ARM_KERNEL)
+run-arm: $(ARM_BUILD)/kernel-virt.elf
 	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display none -monitor none -serial stdio \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
-		-device virtio-rng-device \
+		-device virtio-rng-device $(QEMU_ARM_AUDIO_FLAGS) \
 		-netdev user,id=net0 -device virtio-net-device,netdev=net0 \
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $<
 
-run-arm-gui: $(ARM_KERNEL)
+run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
 	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display sdl -name NixelOS-ARM \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
-		-device virtio-rng-device \
+		-device virtio-rng-device $(QEMU_ARM_AUDIO_FLAGS) \
 		-netdev user,id=net0 -device virtio-net-device,netdev=net0 \
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $< \

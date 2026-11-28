@@ -12,7 +12,6 @@
 #include "drivers/usb/ehci.h"
 #include "drivers/usb/uhci.h"
 #include "hal/net.h"
-#include "hal/audio.h"
 #include "hal/wifi.h"
 #include "net/ipv4.h"
 #include "net/icmp.h"
@@ -20,8 +19,6 @@
 #include "net/ntp.h"
 #include "net/tcp.h"
 #include "drivers/pci.h"
-#include "../../../system/services/audio/mixer.h"
-#include "../../../system/services/audio/system_sound.h"
 #include "../../../system/graphics/dialog/crash_dialog.h"
 
 user_crash_info_t last_user_crash;
@@ -60,48 +57,6 @@ void driver_delay_us(uint32_t microseconds) {
 
 uint32_t pci_device_count(void) { return 0; }
 const pci_device_t* pci_device_at(uint32_t index) { (void)index; return 0; }
-
-void audio_hal_init(void) { }
-void audio_hal_register(const audio_driver_ops_t* driver) { (void)driver; }
-uint32_t audio_device_count(void) { return 0; }
-const char* audio_device_name(uint32_t index) { (void)index; return "none"; }
-uint32_t audio_device_selected(void) { return 0; }
-int32_t audio_device_select(uint32_t index) { (void)index; return -1; }
-uint32_t audio_get_volume(void) { return 0; }
-void audio_set_volume(uint32_t volume) { (void)volume; }
-int32_t audio_init(uint32_t sample_rate) { (void)sample_rate; return -1; }
-int32_t audio_write(const void* data, uint32_t length) { (void)data; (void)length; return -1; }
-int32_t audio_status(void) { return 0; }
-int32_t audio_pending_frames(void) { return 0; }
-int32_t audio_drain(void) { return 0; }
-void audio_service(void) { }
-int32_t audio_opl_init(void) { return -1; }
-int32_t audio_opl_write(uint32_t reg, uint32_t value) { (void)reg; (void)value; return -1; }
-void audio_opl_shutdown(void) { }
-void audio_shutdown(void) { }
-void audio_interrupt(uint8_t int_no) { (void)int_no; }
-
-int32_t audio_mixer_opl(uint32_t owner, uint32_t reg, uint32_t value) {
-    (void)owner; (void)reg; (void)value;
-    return -1;
-}
-int32_t audio_mixer_open(uint32_t owner, const user_audio_format_t* format) {
-    (void)owner; (void)format;
-    return -1;
-}
-int32_t audio_mixer_write(uint32_t owner, const void* data, uint32_t length) {
-    (void)owner; (void)data; (void)length;
-    return -1;
-}
-int32_t audio_mixer_status(uint32_t owner) { (void)owner; return 0; }
-int32_t audio_mixer_drain(uint32_t owner) { (void)owner; return 0; }
-void audio_mixer_close(uint32_t owner) { (void)owner; }
-void audio_mixer_service(void) { }
-int32_t audio_mixer_device_select(uint32_t index) { (void)index; return -1; }
-
-void system_sound_start(void) { }
-void system_sound_error(void) { }
-void system_sound_poll(void) { }
 
 void sys_wifi_probe(void) { }
 void sys_wifi_get_status(wifi_status_t* out) {
