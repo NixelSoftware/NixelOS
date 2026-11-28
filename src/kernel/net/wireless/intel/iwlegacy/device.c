@@ -109,6 +109,44 @@ static void command_snapshot(iwlegacy_info_t* info, const il_command_queue_t* q)
     info->command_response_id = q->response_id;
     info->command_response_flags = q->response_flags;
 }
+static const pci_device_t* parent_bridge(const pci_device_t* dev) {
+    for (unsigned i = 0; i < pci_device_count(); i++) {
+        const pci_device_t* p = pci_device_at(i);
+        if (p && p != dev && p->class_code == 6 && p->subclass == 4 &&
+            (pci_read16(p,0x18) >> 8) == dev->bus) return p;
+    }
+    return 0;
+}
+/* PCI and PCIe error flags are sticky and write-one-to-clear. Clear them before
+ * DMA starts so a later snapshot describes this attempt only. */
+static void clear_dma_errors(const pci_device_t* dev) {
+    const pci_device_t* parent = parent_bridge(dev);
+    uint8_t cap = pci_find_capability(dev,PCI_CAP_PCIE);
+    pci_write16(dev,0x06,0xF900);
+    if (cap) pci_write16(dev,cap + 0x0A,0x000F);
+    if (!parent) return;
+    pci_write16(parent,0x1E,0xF900);
+    cap = pci_find_capability(parent,PCI_CAP_PCIE);
+    if (cap) pci_write16(parent,cap + 0x0A,0x000F);
+}
+static void read_dma_errors(const il_io_t* io, const pci_device_t* dev, il3945_dma_errors_t* out) {
+    const pci_device_t* parent = parent_bridge(dev);
+    uint8_t cap = pci_find_capability(dev,PCI_CAP_PCIE);
+    out->status = pci_read16(dev,0x06);
+    if (cap) out->device_status = pci_read16(dev,cap + 0x0A);
+    if (parent) {
+        out->parent_status = pci_read16(parent,0x1E);
+        cap = pci_find_capability(parent,PCI_CAP_PCIE);
+        if (cap) out->parent_device_status = pci_read16(parent,cap + 0x0A);
+    }
+    out->tx_credit = out->tx_buffer = 0xffffffffu;
+    if (!il_grab(io)) {
+        out->tx_credit = io->read32(io->context,FH39_TCSR_CREDIT(4));
+        out->tx_buffer = io->read32(io->context,FH39_TCSR_BUFF_STTS(4));
+        il_release(io);
+    }
+    out->valid = 1;
+}
 static int boot_operation(iwlegacy_info_t* info, il_scan_results_t* results, const connect_options_t* connect) {
     MUTEX_GUARD(device_mutex);
     if (retained_count) return IL_ACCESS;
@@ -127,6 +165,7 @@ static int boot_operation(iwlegacy_info_t* info, il_scan_results_t* results, con
     info->scan_completion_length = 0;
     info->scan_expected_channels = info->scan_completed_channels = info->scan_completion_status = 0;
     info->link_power=(il3945_link_power_t){0};
+    info->dma_errors=(il3945_dma_errors_t){0};
     info->operation_error = 0; info->stop_failures = 0;
     info->error_reply=(il3945_error_reply_t){0};
     info->last_data_tx=(il3945_tx_snapshot_t){0};
@@ -228,76 +267,80 @@ static int boot_operation(iwlegacy_info_t* info, il_scan_results_t* results, con
     if (!result) result = awake_flags(dev,&power_flags);
     if (!result) result = il3945_apm_start(&io);
     if (!result) result = nic_config(&io,info);
+    /* Linux enables bus mastering before programming any DMA channel. The RX
+     * and TX engines must never be started while the card cannot master. */
+    if (!result) {
+        clear_dma_errors(dev);
+        pci_set_master(dev,1);
+        touched_dma = 1;
+        if (!(pci_read16(dev,4) & PCI_COMMAND_MASTER)) result = IL_ACCESS;
+    }
     if (!result) result = il3945_rx_start(&io,&queue);
     uint32_t rings[5];
     for (unsigned i = 0; i < 5; i++) rings[i] = tx + i * 16384;
     if (!result) result = il3945_tx_setup(&io,(volatile uint32_t*)(unsigned long)(control + 2*PAGE_SIZE),
                                          control + 2*PAGE_SIZE,rings);
     if (!result) {
-        pci_set_master(dev,1);
-        touched_dma = 1;
-        if (!(pci_read16(dev,4) & PCI_COMMAND_MASTER)) result = IL_ACCESS;
-        else {
-            il3945_fw_dma_t dma = {blocks[0].address,blocks[1].address,blocks[2].address,blocks[3].address};
-            il3945_alive_t alive = {0};
-            result = il3945_firmware_run(&io,&queue,file,(uint32_t)bytes,&dma,&alive);
-            info->init_alive = alive.init_alive; info->runtime_alive = alive.runtime_alive; info->boot_stage = alive.stage;
-            if (!result) info->firmware_version = fw.version;
-            if (!result && connect) {
-                station = (il_station_t){0}; station.io = io; station.rx = queue; station.awake_flags = power_flags;
-                station.firmware_version = fw.version;
-                station.error_log_base = alive.error_log;
-                station.event_log_base = alive.event_log;
-                result = il3945_command_prepare(&station.commands,(void*)(unsigned long)rings[4],
-                    (uint8_t*)(unsigned long)command_buffer,command_buffer);
-                if (!result) result = il3945_tx_prepare(&station.tx,(void*)(unsigned long)rings[IL3945_TX_QUEUE],
-                    (uint8_t*)(unsigned long)tx_buffer,tx_buffer,IL3945_TX_STORAGE_BYTES);
-                if (!result) result = il3945_station_connect(&station,&info->eeprom,connect->ap,
-                    connect->password,connect->password_length,connect->entropy,connect->entropy_context);
-                iwlegacy_get_runtime_status(info);
-                command_snapshot(info,&station.commands);
-                if (!result) {
-                    for (unsigned i = 0; i < count; i++) retained[i] = blocks[i];
-                    poll_clock_set = 0; retained_count = count; iwlegacy_native_owned = 1; retained_device = dev; retained_command = command;
-                    release(raw); info->state = IL_CONNECTED; info->error = IL_OK;
-                    return IL_OK;
-                }
+        il3945_fw_dma_t dma = {blocks[0].address,blocks[1].address,blocks[2].address,blocks[3].address};
+        il3945_alive_t alive = {0};
+        result = il3945_firmware_run(&io,&queue,file,(uint32_t)bytes,&dma,&alive);
+        info->init_alive = alive.init_alive; info->runtime_alive = alive.runtime_alive; info->boot_stage = alive.stage;
+        if (!result) info->firmware_version = fw.version;
+        if (!result && connect) {
+            station = (il_station_t){0}; station.io = io; station.rx = queue; station.awake_flags = power_flags;
+            station.firmware_version = fw.version;
+            station.error_log_base = alive.error_log;
+            station.event_log_base = alive.event_log;
+            result = il3945_command_prepare(&station.commands,(void*)(unsigned long)rings[4],
+                (uint8_t*)(unsigned long)command_buffer,command_buffer);
+            if (!result) result = il3945_tx_prepare(&station.tx,(void*)(unsigned long)rings[IL3945_TX_QUEUE],
+                (uint8_t*)(unsigned long)tx_buffer,tx_buffer,IL3945_TX_STORAGE_BYTES);
+            if (!result) result = il3945_station_connect(&station,&info->eeprom,connect->ap,
+                connect->password,connect->password_length,connect->entropy,connect->entropy_context);
+            iwlegacy_get_runtime_status(info);
+            command_snapshot(info,&station.commands);
+            if (!result) {
+                for (unsigned i = 0; i < count; i++) retained[i] = blocks[i];
+                poll_clock_set = 0; retained_count = count; iwlegacy_native_owned = 1; retained_device = dev; retained_command = command;
+                release(raw); info->state = IL_CONNECTED; info->error = IL_OK;
+                return IL_OK;
             }
-            if (!result && results) {
-                il_command_queue_t commands = {0};
-                result = il3945_command_prepare(&commands,(void*)(unsigned long)rings[4],
-                    (uint8_t*)(unsigned long)command_buffer,command_buffer);
-                /* Match runtime ALIVE startup: awake mode and BT configuration
-                 * precede the first RXON, including receive-only scanning. */
-                uint8_t awake[32] = {0}, bt[12] = {0};
-                awake[0] = power_flags;
-                if (!result) result = il3945_command_send(&io,&queue,&commands,0x77,awake,sizeof(awake),1000,0,0);
-                if (!result) result = il3945_command_send(&io,&queue,&commands,0x9b,bt,sizeof(bt),1000,0,0);
-                uint8_t rxon[44] = {0};
-                for (unsigned i = 0; i < 6; i++) rxon[i] = info->eeprom.mac[i];
-                rxon[24] = 3; rxon[28] = 0xFF; rxon[29] = 15;
-                unsigned first = 0;
-                while (first < IL3945_CHANNEL_COUNT && !(info->eeprom.channels[first].flags & 1)) first++;
-                if (first == IL3945_CHANNEL_COUNT) result = IL_BAD_EEPROM;
-                else {
-                    rxon[32] = info->eeprom.channels[first].band == 2 ? 5 : 0;
-                    rxon[33] = 0x80; /* TSF to host */
-                    rxon[36] = 4 | 8 | 16 | 64;
-                    rxon[40] = info->eeprom.channels[first].number;
-                }
-                if (!result) result = il3945_command_send(&io,&queue,&commands,0x10,rxon,sizeof(rxon),1000,0,0);
-                if (!result) result = il3945_scan_configure(&io,&queue,&commands,&info->eeprom,
-                    info->eeprom.channels[first].band,info->eeprom.channels[first].number);
-                if (!result) result = il3945_scan_run(&io,&queue,&commands,&info->eeprom,results);
-                command_snapshot(info,&commands);
-                info->scan_completion_length = results->completion_length;
-                info->scan_expected_channels = results->expected_channels;
-                info->scan_completed_channels = results->completed_channels;
-                info->scan_completion_status = results->completion_status;
+        }
+        if (!result && results) {
+            il_command_queue_t commands = {0};
+            result = il3945_command_prepare(&commands,(void*)(unsigned long)rings[4],
+                (uint8_t*)(unsigned long)command_buffer,command_buffer);
+            /* Match runtime ALIVE startup: awake mode and BT configuration
+             * precede the first RXON, including receive-only scanning. */
+            uint8_t awake[32] = {0}, bt[12] = {0};
+            awake[0] = power_flags;
+            if (!result) result = il3945_command_send(&io,&queue,&commands,0x77,awake,sizeof(awake),1000,0,0);
+            if (!result) result = il3945_command_send(&io,&queue,&commands,0x9b,bt,sizeof(bt),1000,0,0);
+            uint8_t rxon[44] = {0};
+            for (unsigned i = 0; i < 6; i++) rxon[i] = info->eeprom.mac[i];
+            rxon[24] = 3; rxon[28] = 0xFF; rxon[29] = 15;
+            unsigned first = 0;
+            while (first < IL3945_CHANNEL_COUNT && !(info->eeprom.channels[first].flags & 1)) first++;
+            if (first == IL3945_CHANNEL_COUNT) result = IL_BAD_EEPROM;
+            else {
+                rxon[32] = info->eeprom.channels[first].band == 2 ? 5 : 0;
+                rxon[33] = 0x80; /* TSF to host */
+                rxon[36] = 4 | 8 | 16 | 64;
+                rxon[40] = info->eeprom.channels[first].number;
             }
+            if (!result) result = il3945_command_send(&io,&queue,&commands,0x10,rxon,sizeof(rxon),1000,0,0);
+            if (!result) result = il3945_scan_configure(&io,&queue,&commands,&info->eeprom,
+                info->eeprom.channels[first].band,info->eeprom.channels[first].number);
+            if (!result) result = il3945_scan_run(&io,&queue,&commands,&info->eeprom,results);
+            command_snapshot(info,&commands);
+            info->scan_completion_length = results->completion_length;
+            info->scan_expected_channels = results->expected_channels;
+            info->scan_completed_channels = results->completed_channels;
+            info->scan_completion_status = results->completion_status;
         }
     }
     info->operation_error = result;
+    if (info->command_poisoned) read_dma_errors(&io,dev,&info->dma_errors);
     int rx_stopped = il3945_rx_stop(&io,&queue);
     int tx_stopped = tx_stop(&io);
     int stopped = il3945_apm_stop(&io);
@@ -326,11 +369,31 @@ free_blocks:
     return result;
 }
 
+/* The DMA fetch of the first host command (0x77) can stall intermittently after
+ * a good firmware start. A failed operation has already stopped and reset the
+ * card, so start over. An unconfirmed DMA stop returns IL_DMA_STOP instead and
+ * is never retried. */
+#define BOOT_ATTEMPTS 3u
+static int boot_with_retry(iwlegacy_info_t* info, il_scan_results_t* results, const connect_options_t* connect) {
+    il3945_link_power_t first_link = {0};
+    for (unsigned attempt = 1;; attempt++) {
+        if (results) *results = (il_scan_results_t){0};
+        int result = boot_operation(info,results,connect);
+        if (info) {
+            info->boot_attempts = attempt;
+            if (attempt == 1) first_link = info->link_power;
+            else info->link_power = first_link;
+        }
+        if (result != IL_TIMEOUT || attempt == BOOT_ATTEMPTS || !info ||
+            !info->command_pending || info->last_command != 0x77) return result;
+        driver_delay_us(100000);
+    }
+}
+
 int iwlegacy_firmware_check(iwlegacy_info_t* info) { return boot_operation(info,0,0); }
 int iwlegacy_scan(iwlegacy_info_t* info, il_scan_results_t* results) {
     if (!results) return IL_INVALID;
-    *results = (il_scan_results_t){0};
-    int result = boot_operation(info,results,0);
+    int result = boot_with_retry(info,results,0);
     if (result) results->count = 0; /* Never publish stale/partial scans as successful. */
     return result;
 }
@@ -340,7 +403,7 @@ int iwlegacy_connect(iwlegacy_info_t* info, const il_network_t* ap,
                      wifi_nonce_fn entropy, void* entropy_context) {
     if (!ap || (password_length && !password)) return IL_INVALID;
     connect_options_t options = {ap,password,password_length,entropy,entropy_context};
-    return boot_operation(info,0,&options);
+    return boot_with_retry(info,0,&options);
 }
 int iwlegacy_disconnect(void) {
     il3945_station_leave(&station);

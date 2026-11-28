@@ -42,6 +42,8 @@ void pci_write8(const pci_device_t* dev, uint16_t reg, uint8_t value) {
     retry_timeout = value;
 }
 void pci_write16(const pci_device_t* dev, uint16_t reg, uint16_t value) {
+    /* Write-one-to-clear error flags. */
+    if(reg==0x06 || reg==0x1E || reg==0x4A) { assert(!(command&PCI_COMMAND_MASTER)); return; }
     if(reg==0x50) {
         assert(!(command&PCI_COMMAND_MASTER));
         if(dev==devices) parent_link_control=value;

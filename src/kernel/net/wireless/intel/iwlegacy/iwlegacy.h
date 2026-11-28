@@ -62,6 +62,13 @@ typedef struct {
     uint16_t endpoint_before,endpoint_after,parent_before,parent_after;
     uint8_t valid,parent_present;
 } il3945_link_power_t;
+/* Taken when a host command fails, before the card is reset. */
+typedef struct {
+    uint16_t status, device_status;               /* Wi-Fi PCI function. */
+    uint16_t parent_status, parent_device_status; /* Bridge secondary side. */
+    uint32_t tx_credit, tx_buffer;                /* Command DMA channel 4. */
+    uint8_t valid;
+} il3945_dma_errors_t;
 typedef struct {
     iwlegacy_state_t state;
     uint16_t vendor, device, subsystem_device;
@@ -69,9 +76,11 @@ typedef struct {
     uint32_t hardware_revision, firmware_version;
     int error;
     il3945_link_power_t link_power;
+    il3945_dma_errors_t dma_errors;
     int operation_error; /* Original failure before DMA cleanup. */
     uint8_t stop_failures; /* RX=1, TX=2, global stop/reset=4, PCI master=8. */
     uint8_t init_alive, runtime_alive, boot_stage;
+    uint8_t boot_attempts; /* Firmware starts used by the last scan/connect. */
     uint8_t last_command, command_pending, command_poisoned;
     uint32_t command_gp1, command_tx_config, command_tx_status;
     uint32_t command_gp, command_fh, command_tx_base, command_scd_mode, command_scd_fifos;
