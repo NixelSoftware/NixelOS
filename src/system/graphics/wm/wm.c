@@ -586,7 +586,7 @@ static void volume_draw(void) {
     uint32_t v = audio_get_volume();
     label[8] = v == 100 ? '1' : ' '; label[9] = v >= 10 ? '0' + v / 10 % 10 : ' ';
     label[10] = '0' + v % 10;
-    wm_api->graphics.draw_string(x + 12, y + 12, label, COLOR_BLACK);
+    wm_api->graphics.draw_string(x + 12, y + 12, label, COLOR_TEXT_PRIMARY);
     wm_api->graphics.fill_rect(x + 16, y + 42, 200, 4, COLOR_DARK_GRAY);
     wm_api->graphics.draw_button(x + 12 + v * 2, y + 34, 9, 20, "", 0);
     wm_api->graphics.draw_button(x + 222, y + 30, 34, 26, v ? "M" : "U", !v);
@@ -594,7 +594,7 @@ static void volume_draw(void) {
         wm_api->graphics.draw_button(x + 12, y + 64 + i * 26, 240, 24,
             audio_device_name(i), audio_device_selected() == i);
     wm_api->graphics.draw_string(x + 12, y + 146,
-        volume_busy ? "Output unavailable" : "Output device", COLOR_BLACK);
+        volume_busy ? "Output unavailable" : "Output device", COLOR_TEXT_PRIMARY);
 }
 static int volume_mouse(int x, int y, int left, int down) {
     if (!left) volume_drag = 0;
