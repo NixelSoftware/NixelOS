@@ -1,7 +1,7 @@
 #include "desktop_wallpaper.h"
 #include "../../../kernel/drivers/display.h"
 #include "../../../kernel/drivers/serial.h"
-#include "../../../kernel/paging.h"
+#include "../../../kernel/mm.h"
 
 #define SCREEN_W  800
 #define SCREEN_H  600
@@ -250,7 +250,7 @@ void desktop_wallpaper_draw(void) {
         uint32_t* dest = buffer + y * SCREEN_WIDTH + clip.left;
         const uint32_t* source = scaled + y * SCREEN_WIDTH + clip.left;
         uint32_t count = (uint32_t)(clip.right - clip.left);
-        __asm__ volatile ("cld; rep movsl" : "+D"(dest), "+S"(source), "+c"(count) : : "memory");
+        for (uint32_t i = 0; i < count; i++) dest[i] = source[i];
     }
 }
 

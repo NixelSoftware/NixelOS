@@ -9,7 +9,8 @@
 #include "desktop_wallpaper.h"
 #include "cursor.h"
 #include "theme.h"
-#include "../../../kernel/paging.h"
+#include "../../../kernel/arch/arch.h"
+#include "../../../kernel/mm.h"
 #include "../../../kernel/drivers/display.h"
 #include "../../loader/app_loader.h"
 #include "../widgets.h"
@@ -222,8 +223,7 @@ static void user_surface_composite(user_window_slot_t* slot) {
                                            (offset & (PAGE_SIZE - 1u)));
             if (!source) break;
             uint32_t* dest = buffer + py * SCREEN_WIDTH + window->x + x;
-            uint32_t copied = count;
-            __asm__ volatile ("cld; rep movsl" : "+S"(source), "+D"(dest), "+c"(copied) : : "memory");
+            for (uint32_t i = 0; i < count; i++) dest[i] = source[i];
             x += count;
         }
     }
@@ -451,7 +451,7 @@ static void draw_windows_except(Window* excluded) {
 void wm_draw_windows(void) { draw_windows_except(0); }
 
 static void copy_pixels(uint32_t* dest, const uint32_t* source, uint32_t count) {
-    __asm__ volatile ("cld; rep movsl" : "+D"(dest), "+S"(source), "+c"(count) : : "memory");
+    for (uint32_t i = 0; i < count; i++) dest[i] = source[i];
 }
 
 /* Restore/paste only a clipped window footprint; taskbar pixels stay intact. */
@@ -743,8 +743,8 @@ Window* wm_get_window(int index) {
 void wm_bring_to_front(Window* target) {
     MUTEX_GUARD(kernel_mutex);
     if (!target) return;
-    uint32_t directory = paging_current_directory();
-    if (directory == paging_kernel_directory()) directory = 0;
+    uint32_t directory = arch_current_address_space();
+    if (directory == arch_kernel_address_space()) directory = 0;
     int target_index = -1;
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         if (windows[i] == target && window_directories[i] == directory) {
@@ -758,8 +758,8 @@ void wm_bring_to_front(Window* target) {
 int wm_register_window(Window* window) {
     MUTEX_GUARD(kernel_mutex);
     if (!window) return -1;
-    uint32_t owner_directory = paging_current_directory();
-    if (owner_directory == paging_kernel_directory()) owner_directory = 0;
+    uint32_t owner_directory = arch_current_address_space();
+    if (owner_directory == arch_kernel_address_space()) owner_directory = 0;
 
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         if (windows[i] == window && window_directories[i] == owner_directory) {
@@ -1064,7 +1064,7 @@ int32_t wm_user_window_draw(uint32_t handle, uint32_t owner_directory,
             const uint32_t* source = (const uint32_t*)slot->surface_frames[i];
             uint32_t* dest = (uint32_t*)slot->visible_frames[i];
             uint32_t count = PAGE_SIZE / sizeof(uint32_t);
-            __asm__ volatile ("cld; rep movsl" : "+S"(source), "+D"(dest), "+c"(count) : : "memory");
+            for (uint32_t word = 0; word < count; word++) dest[word] = source[word];
         }
         slot->drawing_frame = 1;
         return 0;
@@ -1240,7 +1240,7 @@ void wm_user_close_address_space(uint32_t owner_directory) {
             user_window_remove_slot(&user_window_slots[i]);
     }
     /* Legacy callback windows also belong to the executable's process. */
-    if (paging_current_directory() == owner_directory) {
+    if (arch_current_address_space() == owner_directory) {
         for (int i = 0; i < WM_MAX_WINDOWS;) {
             if (windows[i] && window_directories[i] == owner_directory)
                 wm_unregister_window(windows[i]);
@@ -1252,8 +1252,8 @@ void wm_user_close_address_space(uint32_t owner_directory) {
 void wm_unregister_window(Window* window) {
     MUTEX_GUARD(kernel_mutex);
     if (!window) return;
-    uint32_t owner_directory = paging_current_directory();
-    if (owner_directory == paging_kernel_directory()) owner_directory = 0;
+    uint32_t owner_directory = arch_current_address_space();
+    if (owner_directory == arch_kernel_address_space()) owner_directory = 0;
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         if (windows[i] != window || window_directories[i] != owner_directory) continue;
         for (int j = i; j < WM_MAX_WINDOWS - 1; j++) {
