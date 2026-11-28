@@ -998,7 +998,7 @@ run-arm: $(ARM_BUILD)/kernel-virt.elf
 		-device virtio-blk-device,drive=vblk -kernel $<
 
 run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
-	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display gtk -name NixelOS-ARM \
+	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display sdl -name NixelOS-ARM \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
 		-device virtio-rng-device \
