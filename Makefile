@@ -845,7 +845,8 @@ ARM_OBJS := \
   $(ARM_BUILD)/serial.o $(ARM_BUILD)/virtio_gpu.o $(ARM_BUILD)/virtio_input.o \
   $(ARM_BUILD)/input_bridge.o $(ARM_BUILD)/virtio_blk.o \
   $(ARM_BUILD)/fbcon.o $(ARM_BUILD)/shell.o $(ARM_BUILD)/font_8x8.o \
-  $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o
+  $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o $(ARM_BUILD)/virt_pci.o
+endif
 
 .PHONY: arm-kernel run-arm run-arm-gui clean-arm
 
@@ -1059,7 +1060,6 @@ run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
 		-drive file=os.img,format=raw,if=none,id=vblk \
 		-device virtio-blk-device,drive=vblk -kernel $< \
 		-serial file:$(ARM_BUILD)/run-serial.log
-endif
 
 clean-arm:
 	$(PYTHON) -c "from pathlib import Path; [p.unlink(missing_ok=True) for p in Path('$(ARM_BUILD)').glob('*')]"
