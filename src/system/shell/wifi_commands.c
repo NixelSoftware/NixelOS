@@ -80,6 +80,7 @@ void shell_wifi_status(shell_output_fn out) {
             emit(out,"\n  Firmware ALIVE: init="); put_unsigned(out,intel->init_alive);
             emit(out," runtime="); put_unsigned(out,intel->runtime_alive);
             emit(out,"\n  Boot stage: "); put_unsigned(out,intel->boot_stage);
+            emit(out,"\n  Boot attempts: "); put_unsigned(out,intel->boot_attempts);
             emit(out,"\n  Last command: "); put_hex16(out,intel->last_command);
             emit(out," pending="); put_unsigned(out,intel->command_pending);
             emit(out," poisoned="); put_unsigned(out,intel->command_poisoned);
@@ -94,6 +95,14 @@ void shell_wifi_status(shell_output_fn out) {
                 emit(out,"\n  Scan channels completed/expected: "); put_unsigned(out,intel->scan_completed_channels);
                 emit(out,"/"); put_unsigned(out,intel->scan_expected_channels);
                 emit(out,"\n  Scan completion status: "); put_hex16(out,intel->scan_completion_status);
+            }
+            if (intel->dma_errors.valid) {
+                emit(out,"\n  PCI status card/bridge: "); put_hex16(out,intel->dma_errors.status);
+                emit(out,"/"); put_hex16(out,intel->dma_errors.parent_status);
+                emit(out,"\n  PCIe device status card/bridge: "); put_hex16(out,intel->dma_errors.device_status);
+                emit(out,"/"); put_hex16(out,intel->dma_errors.parent_device_status);
+                emit(out,"\n  TX channel 4 credit/buffer: "); put_hex32(out,intel->dma_errors.tx_credit);
+                emit(out,"/"); put_hex32(out,intel->dma_errors.tx_buffer);
             }
             if (intel->command_poisoned) {
                 emit(out,"\n  Command GP1: "); put_hex32(out,intel->command_gp1);

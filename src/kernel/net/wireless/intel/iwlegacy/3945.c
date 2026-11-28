@@ -3,6 +3,7 @@
  * Native adaptation of common.c APM/EEPROM and 3945.c APM sequences.
  */
 #include "internal.h"
+#include "fh.h"
 int il_poll(const il_io_t* io, uint32_t reg, uint32_t mask,
              uint32_t bits, unsigned timeout_us) {
     for (unsigned elapsed = 0; elapsed < timeout_us; elapsed += 10) {
@@ -28,6 +29,18 @@ int il_ack_interrupts(const il_io_t* io, uint32_t irq) {
     if (fh & CSR_FH_INT_BIT_ERR) return IL_VERIFY;
     if (irq) io->write32(io->context,CSR_INT,irq);
     if (fh) io->write32(io->context,CSR_FH_INT_STATUS,fh);
+    /* Linux il3945_irq_tasklet: a TX DMA interrupt also needs the service
+     * channel acknowledged and its credit cleared. */
+    if ((irq & CSR_INT_BIT_FH_TX) || (fh & CSR39_FH_INT_TX_MASK)) {
+        uint32_t gp = io->read32(io->context,CSR_GP_CNTRL);
+        if (gp == 0xffffffffu) return IL_ACCESS;
+        io->write32(io->context,CSR_FH_INT_STATUS,1u << FH39_SRVC_CHNL);
+        int result = il_grab(io);
+        if (result) return result;
+        io->write32(io->context,FH39_TCSR_CREDIT(FH39_SRVC_CHNL),0);
+        /* Keep a wake request already held by a command or TX owner. */
+        if (!(gp & CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ)) il_release(io);
+    }
     return IL_OK;
 }
 int il_grab(const il_io_t* io) {
