@@ -63,7 +63,7 @@ _halt:
 .ltorg
 
 .section .bss
-.align 4
+.align 3
 _stack_bottom:
     .skip   16384
 _stack_top:

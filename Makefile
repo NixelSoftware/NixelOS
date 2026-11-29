@@ -788,7 +788,11 @@ ARM_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -g \
               -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts -DNIXEL_ARM=1
 
 ifeq ($(BOARD),iphone3g)
-  ARM_HEADERS := $(ARM_GEN_SRC)/types.h $(ARM_GEN_SRC)/arch/arch.h $(ARM_BOARD_SRC)/uart.h
+  ARM_HEADERS := $(ARM_GEN_SRC)/types.h $(ARM_GEN_SRC)/arch/arch.h \
+                 $(ARM_BOARD_SRC)/uart.h $(ARM_BOARD_SRC)/s5l_vic.h \
+                 $(ARM_BOARD_SRC)/s5l_timer.h $(ARM_BOARD_SRC)/s5l_irq.h \
+                 $(ARM_BOARD_SRC)/s5l_lcd.h $(ARM_BOARD_SRC)/s5l_ramdisk.h \
+                 $(ARM_BOARD_SRC)/s5l_power.h
 else
   ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
                  $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
@@ -831,7 +835,9 @@ ARM_WOLF_CFLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS \
 ifeq ($(BOARD),iphone3g)
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/boot.o \
-  $(ARM_BUILD)/uart.o $(ARM_BUILD)/memory.o
+  $(ARM_BUILD)/uart.o $(ARM_BUILD)/s5l_vic.o $(ARM_BUILD)/s5l_timer.o \
+  $(ARM_BUILD)/s5l_irq.o $(ARM_BUILD)/s5l_lcd.o $(ARM_BUILD)/s5l_ramdisk.o \
+  $(ARM_BUILD)/s5l_power.o $(ARM_BUILD)/font_8x8.o $(ARM_BUILD)/memory.o
 else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/task_switch.o \
@@ -881,6 +887,24 @@ $(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
 
 $(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_vic.o: $(ARM_BOARD_SRC)/s5l_vic.c $(ARM_BOARD_SRC)/s5l_vic.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_timer.o: $(ARM_BOARD_SRC)/s5l_timer.c $(ARM_BOARD_SRC)/s5l_timer.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_irq.o: $(ARM_BOARD_SRC)/s5l_irq.c $(ARM_BOARD_SRC)/s5l_irq.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_lcd.o: $(ARM_BOARD_SRC)/s5l_lcd.c $(ARM_BOARD_SRC)/s5l_lcd.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_ramdisk.o: $(ARM_BOARD_SRC)/s5l_ramdisk.c $(ARM_BOARD_SRC)/s5l_ramdisk.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_power.o: $(ARM_BOARD_SRC)/s5l_power.c $(ARM_BOARD_SRC)/s5l_power.h $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 else
 $(ARM_BUILD)/boot.o: $(ARCH_DIR)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)

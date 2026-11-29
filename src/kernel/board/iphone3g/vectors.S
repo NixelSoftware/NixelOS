@@ -40,13 +40,18 @@ _vec5:
     mov r1, lr
     b   _vec_common
 _vec6:
-    mov r0, #6
-    mov r1, lr
-    b   _vec_common
+    b   _irq_entry
 _vec7:
     mov r0, #7
     mov r1, lr
     b   _vec_common
+
+_irq_entry:
+    sub     lr, lr, #4
+    push    {r0-r12, lr}
+    bl      s5l_irq_dispatch
+    pop     {r0-r12, lr}
+    movs    pc, lr
 
 _vec_common:
     bl  arm_exception
