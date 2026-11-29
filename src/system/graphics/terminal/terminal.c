@@ -212,10 +212,11 @@ void terminal_write(const char* text, uint32_t length) {
 static void terminal_draw(Window* win) {
     terminal_t* t = terminal_for_window(win);
     if (!t) return;
-    int32_t box_x = win->x + 6;
-    int32_t box_y = win->y + 26;
-    int32_t box_w = win->w - 12;
-    int32_t box_h = win->h - 32;
+    int32_t border = win->fullscreen ? 2 : 6;
+    int32_t box_x = win->x + border;
+    int32_t box_y = win->y + (win->fullscreen ? 2 : 26);
+    int32_t box_w = win->w - border * 2;
+    int32_t box_h = win->h - (win->fullscreen ? 4 : 32);
 
     terminal_api->graphics.fill_rect(box_x, box_y, box_w, box_h, COLOR_MODERN_BG);
     terminal_api->graphics.fill_rect(box_x - 1, box_y - 1, box_w + 2, 1, COLOR_SURFACE_BORDER);
@@ -390,10 +391,19 @@ int terminal_launch(void) {
     int n = 0;
     while (title[n]) { t->title[n] = title[n]; n++; }
     t->title[n] = 0;
+#ifdef BOARD_IPHONE3G
+    int mobile = screen_width <= 512;
+#else
+    int mobile = 0;
+#endif
     t->window = (Window){
-        .x = 90 + slot * 32, .y = 40 + slot * 28, .w = 360, .h = 240,
+        .x = mobile ? 0 : 90 + slot * 32,
+        .y = mobile ? 0 : 40 + slot * 28,
+        .w = mobile ? SCREEN_WIDTH : 360,
+        .h = mobile ? SCREEN_HEIGHT : 240,
         .title = t->title, .visible = 1, .focused = 1,
-        .draw_content = terminal_draw, .handle_key = terminal_handle_key
+        .draw_content = terminal_draw, .handle_key = terminal_handle_key,
+        .fullscreen = (uint8_t)mobile
     };
     terminal_clear_output(t);
     if (wm_register_window(&t->window) < 0) { t->active = 0; return -1; }

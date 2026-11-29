@@ -3,6 +3,9 @@
 #include "settings.h"
 #include "../wm/wm.h"
 #include "../wm/desktop_wallpaper.h"
+#ifdef BOARD_IPHONE3G
+#include "../wm/touchui.h"
+#endif
 #include "../../../kernel/fs.h"
 #include "../wm/theme.h"
 #include "../../../kernel/drivers/display.h"
@@ -68,13 +71,18 @@ static uint32_t heights[] = {480, 600, 768, 720, 1080, 0};
 static int mode_count = 5;
 static const char* modes[] = {"640 x 480", "800 x 600", "1024 x 768", "1280 x 720", "1920 x 1080", "Panel native"};
 
+static int mobile_layout;
+static int X(int x) { return mobile_layout ? (x * 2) / 3 : x; }
+static int W(int w) { return mobile_layout ? (w * 2) / 3 : w; }
 static void text(int x, int y, const char* s, uint32_t color) {
-    draw_string(window.x + x, window.y + y, s, color);
+    draw_string(window.x + X(x), window.y + y, s, color);
 }
 static void button(int x, int y, int w, const char* s, int selected) {
-    display_fill_rect(window.x + x, window.y + y, w, 28,
+    int bx = X(x), bw = W(w);
+    display_fill_rect(window.x + bx, window.y + y, bw, 28,
                       selected ? COLOR_ACCENT : COLOR_SURFACE_BORDER);
-    text(x + 8, y + 7, s, selected ? COLOR_MODERN_BG : COLOR_TEXT_PRIMARY);
+    draw_string(window.x + bx + 8, window.y + y + 7, s,
+                selected ? COLOR_MODERN_BG : COLOR_TEXT_PRIMARY);
 }
 static char* number(char* out, uint32_t value) {
     char digits[10]; int n = 0;
@@ -237,7 +245,7 @@ static void draw(Window* win) {
         for (int i = 0; i < 3; i++) {
             int y = 144 + i * 36;
             text(20, y + 7, labels[i], COLOR_TEXT_MUTED);
-            display_fill_rect(window.x + 158, window.y + y, 302, 28,
+            display_fill_rect(window.x + X(158), window.y + y, W(302), 28,
                               field == i ? COLOR_SURFACE_BORDER : COLOR_MODERN_BG);
             text(166, y + 7, manual[i], field == i ? COLOR_ACCENT : COLOR_TEXT_PRIMARY);
         }
@@ -256,7 +264,7 @@ static void draw(Window* win) {
             name[network.ssid_length]=0; text(20,124,name,COLOR_TEXT_PRIMARY);
             if(network.security==IL_SECURITY_WPA2_PSK) {
                 text(20,164,"Password",COLOR_TEXT_MUTED);
-                display_fill_rect(window.x+20,window.y+192,440,28,COLOR_MODERN_BG);
+                display_fill_rect(window.x+X(20),window.y+192,W(440),28,COLOR_MODERN_BG);
                 char masked[40]; unsigned n=0;
                 while(n<39 && wifi_password[n]) { masked[n]='*'; n++; }
                 masked[n]=0; text(28,199,masked,COLOR_TEXT_PRIMARY);
@@ -300,7 +308,7 @@ static void draw(Window* win) {
         for (int i = 0; i < 3; i++) {
             int y = 148 + i*48;
             text(20,y+7,labels[i],COLOR_TEXT_MUTED);
-            display_fill_rect(window.x+158,window.y+y,302,28,field == i ? COLOR_SURFACE_BORDER : COLOR_MODERN_BG);
+            display_fill_rect(window.x+X(158),window.y+y,W(302),28,field == i ? COLOR_SURFACE_BORDER : COLOR_MODERN_BG);
             char visible[36]; int j = 0;
             while (j < 35 && time_fields[i][j]) { visible[j] = time_fields[i][j]; j++; }
             visible[j] = 0;
@@ -353,6 +361,7 @@ static int hit(int x, int y, int bx, int by, int w) {
 static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
     (void)win;
     if (!(buttons & 1)) return;
+    if (mobile_layout) x = (x * 3) / 2;
     for (int i = 0; i < 4; i++) if (hit(x, y, 16 + i * 112, 36, 104)) {
         if(!busy) clear_password();
         tab = i; field = -1; if (tab == 3) load_time(); if (tab == 0) refresh_wallpapers();
@@ -442,8 +451,21 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
 void settings_open(int initial_tab) {
     tab = initial_tab >= 0 && initial_tab < 5 ? initial_tab : 0;
     if (!window.title) {
-        window = (Window){40, 50, 480, 390, "Settings", 1, 1, draw, key, mouse};
+        window = (Window){40, 50, 480, 390, "Settings", 1, 1, draw, key, mouse, 0};
     }
+#ifdef BOARD_IPHONE3G
+    if (touchui_active()) {
+        mobile_layout = 1;
+        window.x = 0;
+        window.y = 0;
+        window.w = SCREEN_WIDTH;
+        window.h = SCREEN_HEIGHT;
+        window.fullscreen = 1;
+    } else {
+        mobile_layout = 0;
+        window.fullscreen = 0;
+    }
+#endif
     mode_count = video_native_resolution(&widths[5], &heights[5]) ? 6 : 5;
     if (mode >= mode_count) mode = 0;
     for (int i = 0; i < mode_count; i++) if (widths[i] == (uint32_t)SCREEN_WIDTH && heights[i] == (uint32_t)SCREEN_HEIGHT) mode = i;

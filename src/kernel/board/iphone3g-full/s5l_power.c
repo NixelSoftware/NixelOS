@@ -37,6 +37,19 @@ void s5l_power_poll(void) {
     }
 }
 
+int s5l_home_button_pressed(void) {
+    volatile uint32_t* dat = (volatile uint32_t*)(GPIO_BASE +
+        POWER_BUTTON_PORT * GPIO_PORT_STRIDE + GPIO_DAT);
+    static int home_baseline = -1;
+    int level = (*dat >> 0) & 1;
+
+    if (home_baseline < 0) {
+        home_baseline = level;
+        return 0;
+    }
+    return level != home_baseline;
+}
+
 __attribute__((noreturn)) void s5l_power_reboot(void) {
     __asm__ volatile ("cpsid if" : : : "memory");
     *(volatile uint32_t*)WDT_CTRL = WDT_ENABLE;

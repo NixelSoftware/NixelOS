@@ -9,9 +9,14 @@
 
 #define TOUCH_MARGIN 12
 #define TOUCH_GAP 8
+#ifdef BOARD_IPHONE3G
+#define TOUCH_STATUS_H 0
+#define TOUCH_GRID_TOP TOUCH_MARGIN
+#else
 #define TOUCH_STATUS_H 40
-#define TOUCH_TILE_H 74
 #define TOUCH_GRID_TOP 48
+#endif
+#define TOUCH_TILE_H 74
 #define TOUCH_ROW_GAP 8
 #define TOUCH_PAGE_H 28
 
@@ -134,6 +139,7 @@ static void draw_tile(const touch_app_t* app, int x, int y) {
                                     COLOR_TEXT_PRIMARY);
 }
 
+#ifndef BOARD_IPHONE3G
 static void draw_status(void) {
     char time[6];
     rtc_format_time_hm(time);
@@ -146,6 +152,8 @@ static void draw_status(void) {
     touch_api->graphics.draw_string(SCREEN_WIDTH - 56, 10, time,
                                     COLOR_TEXT_PRIMARY);
 }
+#endif
+
 
 static void draw_pager(void) {
     int y = WM_TASKBAR_Y - 32;
@@ -173,7 +181,9 @@ void touchui_draw(void) {
 
     touch_api->graphics.fill_rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT,
                                   COLOR_MODERN_BG);
+#ifndef BOARD_IPHONE3G
     draw_status();
+#endif
 
     const touch_app_t* apps = pages[touch_page];
     int count = page_counts[touch_page];

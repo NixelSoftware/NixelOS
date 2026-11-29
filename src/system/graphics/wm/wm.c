@@ -27,6 +27,9 @@
 #ifdef NIXEL_ARM
 #include "touchui.h"
 #endif
+#ifdef BOARD_IPHONE3G
+extern int s5l_home_button_pressed(void);
+#endif
 
 static Window* windows[WM_MAX_WINDOWS];
 static uint32_t window_directories[WM_MAX_WINDOWS];
@@ -195,6 +198,9 @@ static text_rect_t user_text_bounds(user_window_slot_t* slot) {
                          slot->window.w - border, slot->window.h - border};
 }
 static text_rect_t window_text_bounds(Window* window) {
+    if (window->fullscreen)
+        return (text_rect_t){window->x, window->y,
+                             window->x + window->w, window->y + window->h};
     return (text_rect_t){window->x + 1, window->y + 22,
                          window->x + window->w - 1, window->y + window->h - 1};
 }
@@ -422,7 +428,7 @@ void wm_draw_native_frame(int32_t x, int32_t y, int32_t w, int32_t h,
 static void draw_window_frame(Window* window) {
     if (!window || !window->visible) return;
     user_window_slot_t* user_slot = user_slot_for_window(window);
-    if (!user_slot || !user_slot->fullscreen)
+    if (!window->fullscreen && (!user_slot || !user_slot->fullscreen))
         wm_draw_native_frame(window->x, window->y, window->w, window->h,
                              window->title, window->focused);
     if (user_slot) {
@@ -1780,8 +1786,33 @@ uint8_t wm_start_menu_is_open(void) {
     return start_menu_is_open();
 }
 
-static void handle_display_resize(void) {
-    if (!display_take_resize()) return;
+#ifdef BOARD_IPHONE3G
+static void mobile_home(void) {
+    for (int i = WM_MAX_WINDOWS - 1; i >= 0; i--) {
+        Window* window = windows[i];
+        if (!window || !window->visible)
+            continue;
+        uint32_t previous = window_context_enter(i);
+        if (terminal_for_window(window)) {
+            terminal_close(window);
+        } else if (notepad_close(window)) {
+        } else {
+            user_window_slot_t* slot = user_slot_for_window(window);
+            if (slot) {
+                user_window_enqueue_simple(slot, USER_WINDOW_EVENT_CLOSE);
+                window->visible = 0;
+            } else {
+                window->visible = 0;
+            }
+        }
+        window_context_leave(previous);
+        request_redraw();
+        return;
+    }
+}
+#endif
+
+static void handle_display_resize(void) {    if (!display_take_resize()) return;
     dragging_window = 0;
     resizing_terminal = 0;
     resizing_user = 0;
@@ -1825,6 +1856,17 @@ void wm_poll(void) {
     clock_flags = task_irq_save();
     uint64_t acquired = scheduler_clock();
     task_irq_restore(clock_flags);
+#ifdef BOARD_IPHONE3G
+    static uint8_t home_ticks;
+    if (s5l_home_button_pressed()) {
+        if (home_ticks < 5)
+            home_ticks++;
+        if (home_ticks == 5)
+            mobile_home();
+    } else {
+        home_ticks = 0;
+    }
+#endif
     handle_display_resize();
     settings_poll();
     uint32_t keys = 0, mouse = 0;
