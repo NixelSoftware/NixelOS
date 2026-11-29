@@ -103,6 +103,18 @@ void nixinit_session_task(void* arg) {
         return;
     }
 #endif
+#ifdef NIXEL_ARM
+    if (have_wm && screen_width > 0 && screen_width <= 512) {
+        current_task->uid = 0;
+        current_task->gid = 0;
+        const char* home = "/root";
+        unsigned i = 0;
+        do { current_task->cwd[i] = home[i]; } while (home[i++]);
+        debug_print("[NIXINIT] Auto-login root, starting touch home\n");
+        desktop_service(arg);
+        return;
+    }
+#endif
     if (have_wm && have_dm) {
         debug_print("[NIXINIT] Starting display manager\n");
         login_screen_task(arg);

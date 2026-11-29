@@ -5,6 +5,9 @@
 #include "desktop.h"
 #include "desktop_wallpaper.h"
 #include "wm.h"
+#ifdef NIXEL_ARM
+#include "touchui.h"
+#endif
 #include "../../../kernel/drivers/serial.h"
 
 wm_render_stats_t wm_render_stats;
@@ -30,7 +33,10 @@ void wm_render_screen(void) {
     if (!wm_render_drag()) {
         display_set_clip(damage);
         //display_clear(COLOR_DESKTOP);
-        desktop_wallpaper_draw();
+#ifdef NIXEL_ARM
+        if (!touchui_active())
+#endif
+            desktop_wallpaper_draw();
         desktop_draw();
         wm_draw_windows();
         wm_draw_taskbar(wm_start_menu_is_open());

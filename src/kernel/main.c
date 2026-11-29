@@ -52,6 +52,9 @@
 #include "../system/loader/app_loader.h"
 #include "../system/graphics/session.h"
 #include "../system/graphics/widgets.h"
+#ifdef NIXEL_ARM
+#include "../system/graphics/wm/touchui.h"
+#endif
 
 static void term_print(const char* text);
 void kernel_user_write(const char* text, uint32_t length);
@@ -412,7 +415,12 @@ void desktop_service(void* arg) {
     }
     /* Rebind home paths after authentication; early graphics init runs as root. */
     desktop_init(&kernel_api);
+#ifndef NIXEL_ARM
     if (terminal_launch() < 0) debug_print("[WM] Cannot create initial terminal\n");
+#else
+    if (!touchui_active() && terminal_launch() < 0)
+        debug_print("[WM] Cannot create initial terminal\n");
+#endif
     uint8_t desktop_ready = 0;
     for (;;) {
 #if STARTUP_PROFILE == 1

@@ -14,6 +14,13 @@ extern user_crash_info_t last_user_crash;
 
 extern void kernel_main(const arch_boot_info_t* boot);
 
+#ifndef NIXEL_DISPLAY_WIDTH
+#define NIXEL_DISPLAY_WIDTH 1280
+#endif
+#ifndef NIXEL_DISPLAY_HEIGHT
+#define NIXEL_DISPLAY_HEIGHT 800
+#endif
+
 void arm_user_fault(uint32_t vector, uint32_t lr) {
     uint32_t far = 0, fsr;
     if (vector == 3u)
@@ -74,7 +81,7 @@ __attribute__((noreturn)) void arm_main(uint32_t dtb) {
     put_hex(arm_mmu_sctlr());
     virt_serial_write("\n");
 
-    int gpu = virtio_gpu_init(1280, 800);
+    int gpu = virtio_gpu_init(NIXEL_DISPLAY_WIDTH, NIXEL_DISPLAY_HEIGHT);
     int input = virtio_input_init();
     int blk = virtio_blk_init();
     int rng = virtio_rng_init();

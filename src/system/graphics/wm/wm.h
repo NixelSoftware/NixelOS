@@ -6,8 +6,12 @@
 #include "../text_layout.h"
 
 #define WM_MAX_WINDOWS 16
-#define WM_TASKBAR_Y (SCREEN_HEIGHT - WM_TASKBAR_HEIGHT)
+#if defined(BOARD_IPHONE3G) || defined(NIXEL_TOUCH_NO_TASKBAR)
+#define WM_TASKBAR_HEIGHT 0
+#else
 #define WM_TASKBAR_HEIGHT 32
+#endif
+#define WM_TASKBAR_Y (SCREEN_HEIGHT - WM_TASKBAR_HEIGHT)
 
 void wm_initialize(os_api_t* api, void (*invalidate)(void));
 void wm_draw_native_frame(int32_t x, int32_t y, int32_t w, int32_t h,

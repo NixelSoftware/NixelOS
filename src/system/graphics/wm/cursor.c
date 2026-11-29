@@ -1,5 +1,8 @@
 #include "cursor.h"
 #include "../../../kernel/drivers/display.h"
+#ifdef NIXEL_ARM
+#include "touchui.h"
+#endif
 
 #define CURSOR_WIDTH 12
 #define CURSOR_HEIGHT 19
@@ -57,6 +60,9 @@ void draw_cursor(int32_t x, int32_t y) {
 }
 
 void wm_cursor_move(int32_t x, int32_t y, uint8_t fast_update) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     if (x == last_rendered_x && y == last_rendered_y) return;
 
     cursor_x = x;
@@ -75,12 +81,17 @@ void wm_cursor_move(int32_t x, int32_t y, uint8_t fast_update) {
 }
 
 void wm_cursor_draw(void) {
-    
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     display_blit_cursor_region(cursor_x, cursor_y, CURSOR_WIDTH, CURSOR_HEIGHT,
                                cursor_x, cursor_y, cursor_sprite);
     last_rendered_x = cursor_x;
     last_rendered_y = cursor_y;
 }
 void wm_cursor_erase(void) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     display_blit_rect(last_rendered_x, last_rendered_y, CURSOR_WIDTH, CURSOR_HEIGHT);
 }

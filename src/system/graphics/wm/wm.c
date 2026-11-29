@@ -24,6 +24,9 @@
 #include "../../icons/sound.h"
 #include "../../../kernel/hal/net.h"
 #include "../../../kernel/hal/wifi.h"
+#ifdef NIXEL_ARM
+#include "touchui.h"
+#endif
 
 static Window* windows[WM_MAX_WINDOWS];
 static uint32_t window_directories[WM_MAX_WINDOWS];
@@ -389,10 +392,15 @@ void wm_draw_native_frame(int32_t x, int32_t y, int32_t w, int32_t h,
     int btn_cy = y + (TITLE_H / 2);
     int close_cx = x + w - 14;
 
+#ifdef NIXEL_ARM
+    int close_radius = touchui_active() ? 9 : 5;
+#else
+    int close_radius = 5;
+#endif
     if (focused) {
-        draw_circle_filled(wm_api, close_cx, btn_cy, 5, COLOR_BTN_CLOSE);
+        draw_circle_filled(wm_api, close_cx, btn_cy, close_radius, COLOR_BTN_CLOSE);
     } else {
-        draw_circle_filled(wm_api, close_cx, btn_cy, 5, COLOR_BTN_MUTED);
+        draw_circle_filled(wm_api, close_cx, btn_cy, close_radius, COLOR_BTN_MUTED);
     }
 
     if (title) {
@@ -541,6 +549,78 @@ uint8_t wm_render_drag(void) {
 static int volume_open, volume_drag, volume_busy, network_open;
 #define NETWORK_X (SCREEN_WIDTH - 386)
 #define NETWORK_Y (WM_TASKBAR_Y - 166)
+#ifdef NIXEL_ARM
+static void wm_draw_touch_taskbar(void) {
+    const int y = WM_TASKBAR_Y;
+
+    wm_api->graphics.fill_rect(0, y, SCREEN_WIDTH, WM_TASKBAR_HEIGHT,
+                               COLOR_TASKBAR_BG);
+    wm_api->graphics.fill_rect(0, y, SCREEN_WIDTH, 1, COLOR_TASKBAR_BORDER);
+    wm_api->graphics.fill_rect(6, y + 4, 58, 24, COLOR_ACCENT);
+    wm_api->graphics.draw_string(16, y + 12, "Home", 0x0011111B);
+
+    int slot = 0;
+    for (int i = 0; i < WM_MAX_WINDOWS && slot < 3; i++) {
+        if (!windows[i]) continue;
+        int bx = 70 + slot * 58;
+        uint8_t active = windows[i]->visible && windows[i]->focused;
+        wm_api->graphics.fill_rect(bx, y + 4, 54, 24,
+            active ? COLOR_TASKBAR_ITEM_ACT : COLOR_TASKBAR_ITEM);
+        char label[8];
+        int n = 0;
+        if (windows[i]->title) {
+            while (n < 7 && windows[i]->title[n]) {
+                label[n] = windows[i]->title[n];
+                n++;
+            }
+        }
+        label[n] = 0;
+        wm_api->graphics.draw_string(bx + 4, y + 12, label,
+            active ? COLOR_TEXT_PRIMARY : COLOR_TEXT_MUTED);
+        slot++;
+    }
+
+    char time[6];
+    rtc_format_time_hm(time);
+    wm_api->graphics.draw_string(SCREEN_WIDTH - 52, y + 12, time,
+                                 COLOR_TEXT_PRIMARY);
+}
+
+static int wm_touch_taskbar_click(int32_t x, int32_t y) {
+    (void)y;
+    if (x < 68) {
+        for (int i = 0; i < WM_MAX_WINDOWS; i++) {
+            if (!windows[i]) continue;
+            uint32_t previous = window_context_enter(i);
+            windows[i]->visible = 0;
+            windows[i]->focused = 0;
+            window_context_leave(previous);
+        }
+        start_menu_open = 0;
+        request_redraw();
+        return 1;
+    }
+
+    int slot = 0;
+    for (int i = 0; i < WM_MAX_WINDOWS && slot < 3; i++) {
+        if (!windows[i]) continue;
+        int bx = 70 + slot * 58;
+        if (x >= bx && x < bx + 54) {
+            uint32_t previous = window_context_enter(i);
+            windows[i]->visible = 1;
+            windows[i]->focused = 1;
+            window_context_leave(previous);
+            wm_bring_to_front_index(i);
+            start_menu_open = 0;
+            request_redraw();
+            return 1;
+        }
+        slot++;
+    }
+    return 1;
+}
+#endif
+
 static void network_draw(void) {
     if (!network_open) return;
     int x = NETWORK_X, y = NETWORK_Y;
@@ -628,12 +708,22 @@ static int volume_mouse(int x, int y, int left, int down) {
 
 void wm_draw_taskbar(uint8_t start_menu_open) {
     MUTEX_GUARD(kernel_mutex);
+#if defined(BOARD_IPHONE3G) || defined(NIXEL_TOUCH_NO_TASKBAR)
+    (void)start_menu_open;
+    return;
+#endif
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         user_window_slot_t* slot = user_slot_for_window(windows[i]);
         if (slot && slot->fullscreen && slot->window.visible && slot->window.focused)
             return;
     }
     if (!wm_api) return;
+#ifdef NIXEL_ARM
+    if (touchui_active()) {
+        wm_draw_touch_taskbar();
+        return;
+    }
+#endif
     const int y = WM_TASKBAR_Y;
 
     /* Base panel */
@@ -1342,6 +1432,13 @@ static void handle_mouse_event(const os_input_event_t* event) {
             return;
         }
     }
+#ifdef NIXEL_ARM
+    if (touchui_active() && mouse_y >= WM_TASKBAR_Y) {
+        if (click_down) wm_touch_taskbar_click(mouse_x, mouse_y);
+        previous_left_button = left;
+        return;
+    }
+#endif
     if (network_mouse(mouse_x, mouse_y, click_down) ||
         volume_mouse(mouse_x, mouse_y, left, click_down)) {
         if (wm_api->input.move_cursor) wm_api->input.move_cursor(mouse_x, mouse_y, 1);
@@ -1507,6 +1604,11 @@ static void handle_mouse_event(const os_input_event_t* event) {
                 }
                 int close_x = window->x + window->w - 14;
                 int close_y = window->y + 11;
+#ifdef NIXEL_ARM
+                int close_hit = touchui_active() ? 16 : 8;
+#else
+                int close_hit = 8;
+#endif
                 if (terminal_for_window(window) != 0 &&
                     mouse_x >= window->x + window->w - 12 &&
                     mouse_x <= window->x + window->w &&
@@ -1519,8 +1621,8 @@ static void handle_mouse_event(const os_input_event_t* event) {
                     handled = 1;
                     break;
                 }
-                if (mouse_x >= close_x - 8 && mouse_x <= close_x + 8 &&
-                    mouse_y >= close_y - 8 && mouse_y <= close_y + 8) {
+                if (mouse_x >= close_x - close_hit && mouse_x <= close_x + close_hit &&
+                    mouse_y >= close_y - close_hit && mouse_y <= close_y + close_hit) {
                     if (terminal_for_window(window)) {
                         terminal_close(window);
                         dragging_window = 0; dragging_directory = 0;

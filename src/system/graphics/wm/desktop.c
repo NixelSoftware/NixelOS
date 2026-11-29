@@ -11,6 +11,9 @@
 #include "../../../kernel/fs.h"
 #include "../../../kernel/users.h"
 #include "../../loader/app_loader.h"
+#ifdef NIXEL_ARM
+#include "touchui.h"
+#endif
 #define NUM_ICONS FS_MAX_FILES
 #define ICONS_PER_PAGE 40
 static int desktop_page;
@@ -106,6 +109,12 @@ void desktop_init(os_api_t* api) {
     debug_subsystem_print(" callback: ");
     debug_subsystem_hex((uint32_t)api->graphics.put_pixel);
     debug_subsystem_print("\n");
+#ifdef NIXEL_ARM
+    if (touchui_active()) {
+        touchui_init(api);
+        return;
+    }
+#endif
     icon_count = 0;
     fs_home_path("/Desktop", desktop_dir);
     fs_home_path("/.config/desktop/layout", layout_dir);
@@ -115,6 +124,12 @@ void desktop_init(os_api_t* api) {
 }
 
 void desktop_draw(void) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) {
+        touchui_draw();
+        return;
+    }
+#endif
     desktop_trace_api("desktop_draw entry");
     if (!desktop_api) return;
     debug_subsystem_print("[RENDER TRACE] desktop_draw API pointer: ");
@@ -197,6 +212,9 @@ void desktop_trace_api(const char* label) {
 }
 
 uint8_t desktop_handle_click(int32_t mx, int32_t my, uint32_t current_time) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return touchui_tap(mx, my);
+#endif
     if (my >= WM_TASKBAR_Y - 28 && icon_count > ICONS_PER_PAGE) {
         if (mx < 130 && desktop_page > 0) desktop_page--;
         if (mx > SCREEN_WIDTH - 150 && (desktop_page+1)*ICONS_PER_PAGE < icon_count) desktop_page++;
@@ -332,6 +350,9 @@ static void refresh_desktop(void) {
     if (desktop_page && desktop_page*ICONS_PER_PAGE >= icon_count) desktop_page = 0;
 }
 void desktop_poll(void) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     if (!desktop_api || drag >= 0 || overlay || seen_generation == fs_generation()) return;
     uint32_t generation = fs_generation();
     refresh_desktop(); seen_generation = generation;
@@ -369,6 +390,9 @@ static void box(int x, int y, int w, int h) {
     desktop_api->graphics.fill_rect(x+1, y+1, w-2, h-2, COLOR_SURFACE);
 }
 void desktop_draw_overlay(void) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     if (!overlay) return;
     if (overlay == 1) { box(menu_x, menu_y, 188, 26); text(menu_x+8, menu_y+8, "Create shortcut..."); return; }
     box(150, 100, 500, 350);
@@ -421,6 +445,9 @@ static void create_shortcut(void) {
 /* Called before normal window dispatch only for an active overlay/drag, or
  * a right-button press on uncovered desktop. */
 uint8_t desktop_mouse(int mx, int my, uint8_t left, uint8_t down, uint8_t right) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return 0;
+#endif
     if (drag >= 0) {
         if (left) {
             if (mx-press_x > 3 || press_x-mx > 3 || my-press_y > 3 || press_y-my > 3) moved = 1;
@@ -537,6 +564,9 @@ int desktop_picker_result(uint32_t token, uint32_t pid, const char* path) {
 }
 
 void desktop_resize(void) {
+#ifdef NIXEL_ARM
+    if (touchui_active()) return;
+#endif
     overlay = 0;
     drag = -1;
     for (int i = 0; i < icon_count; i++) {

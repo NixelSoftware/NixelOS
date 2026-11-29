@@ -766,6 +766,9 @@ FULL ?= 0
 
 ARM_CC ?= arm-none-eabi-gcc
 QEMU_ARM ?= qemu-system-arm
+ARM_UI_TOUCH ?= 0
+ARM_DISPLAY_WIDTH ?= 1280
+ARM_DISPLAY_HEIGHT ?= 800
 ifeq ($(BOARD),iphone3g)
   ARM_CPU_FLAGS := -mcpu=arm1176jzf-s
   ifeq ($(FULL),1)
@@ -779,6 +782,13 @@ else
   ARM_BUILD := build/arm
   ARM_BOARD_SRC := src/kernel/board/$(BOARD)
   ARM_CPU_FLAGS := -mcpu=cortex-a15
+endif
+ifeq ($(ARM_UI_TOUCH),1)
+  ifeq ($(BOARD),virt)
+    ARM_BUILD := build/arm-touch
+    ARM_DISPLAY_WIDTH := 320
+    ARM_DISPLAY_HEIGHT := 480
+  endif
 endif
 ARM_GEN_SRC := src/kernel
 ARM_LDSCRIPT := $(ARCH_DIR)/kernel-$(BOARD).ld
@@ -794,7 +804,11 @@ FULL_CFLAGS := $(if $(filter 1,$(FULL)),-DBOARD_IPHONE3G=1,)
 ARM_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -g \
               -DSTARTUP_TRACE=0 -ffreestanding -fno-pie -fno-common -fno-builtin \
               -Wall -Wextra -nostdlib -Wa,--noexecstack $(FULL_CFLAGS) \
-              -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts -DNIXEL_ARM=1
+              -I$(ARM_BOARD_SRC) -I$(ARCH_DIR) -I$(ARM_GEN_SRC) -Isrc/system/graphics/fonts -DNIXEL_ARM=1 \
+              -DNIXEL_DISPLAY_WIDTH=$(ARM_DISPLAY_WIDTH) -DNIXEL_DISPLAY_HEIGHT=$(ARM_DISPLAY_HEIGHT)
+ifeq ($(ARM_UI_TOUCH),1)
+  ARM_CFLAGS += -DNIXEL_TOUCH_UI=1 -DNIXEL_TOUCH_NO_TASKBAR=1
+endif
 
 ifeq ($(BOARD),iphone3g)
   ifeq ($(FULL),1)
@@ -830,6 +844,7 @@ ARM_CORE_SRC := \
   src/system/shell/wifi_commands.c \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
+  src/system/graphics/wm/touchui.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/session.c src/system/graphics/settings/settings.c \
@@ -849,6 +864,9 @@ ARM_CORE_SRC := $(filter-out src/kernel/drivers/es1370.c,$(ARM_CORE_SRC))
 endif
 
 ARM_CORE_OBJS := $(patsubst src/%.c,$(ARM_BUILD)/obj/%.o,$(ARM_CORE_SRC))
+ARM_WM_OBJS := $(filter $(ARM_BUILD)/obj/system/graphics/wm/%,$(ARM_CORE_OBJS))
+$(ARM_WM_OBJS): src/kernel/types.h src/system/graphics/wm/wm.h \
+                src/system/graphics/wm/touchui.h
 
 ARM_WOLF_OBJ := $(addprefix $(ARM_BUILD)/wolf/,$(addsuffix .o,sha sha256 hmac hash pwdbased aes))
 ARM_WOLF_CFLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS \
@@ -1114,7 +1132,7 @@ $(ARM_APP_BINS): %_arm.bin: $(ARM_APP_DIR)/crt0.o $(ARM_APP_DIR)/%.o $(ARM_APP_D
 	$(ARM_OBJCOPY) -O binary $(ARM_APP_DIR)/$*_arm.elf $@
 
 run-arm: $(ARM_BUILD)/kernel-virt.elf
-	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display none -monitor none -serial stdio \
+	$(QEMU_ARM) -M virt,highmem=off -cpu cortex-a15 -m 256M -display none -monitor none -serial stdio \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
 		-device virtio-rng-device $(QEMU_ARM_AUDIO_FLAGS) \
@@ -1123,7 +1141,7 @@ run-arm: $(ARM_BUILD)/kernel-virt.elf
 		-device virtio-blk-device,drive=vblk -kernel $<
 
 run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
-	$(QEMU_ARM) -M virt -cpu cortex-a15 -m 256M -display sdl -name NixelOS-ARM \
+	$(QEMU_ARM) -M virt,highmem=off -cpu cortex-a15 -m 256M -display sdl -name NixelOS-ARM \
 		-global virtio-mmio.force-legacy=false -device virtio-gpu-device \
 		-device virtio-keyboard-device -device virtio-tablet-device \
 		-device virtio-rng-device $(QEMU_ARM_AUDIO_FLAGS) \
