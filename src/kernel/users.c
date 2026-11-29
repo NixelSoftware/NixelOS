@@ -72,6 +72,14 @@ static int home_create(user_t* u) {
 int users_init(void) {
     MUTEX_GUARD(accounts_mutex);
     if(initialized) return 1;
+#ifdef BOARD_IPHONE3G
+    users[0]=(user_t){.uid=0,.gid=0,.name="root",.home="/root",.enabled=1};
+    users[1]=(user_t){.uid=1000,.gid=1000,.name="user",.home="/home/user",.enabled=1};
+    users[2]=(user_t){.uid=1,.gid=1,.name="system",.home="/var/lib/nixel"};
+    users[3]=(user_t){.uid=65534,.gid=65534,.name="nobody",.home="/tmp"};
+    initialized=1;
+    return 1;
+#endif
     fs_stat_t st;
     if(fs_stat("/etc/accounts",&st)) {
         if(st.uid!=0 || (st.mode&0777)!=0700 || !fs_is_directory("/etc/accounts")) return 0;

@@ -3,7 +3,6 @@
 
 #include "types.h"
 
-/* S5L8900 VIC0 is a PL192; the timer lands on line 7. */
 #define S5L_VIC_TIMER_IRQ 7u
 #define S5L_VIC_MAX_IRQ   32u
 

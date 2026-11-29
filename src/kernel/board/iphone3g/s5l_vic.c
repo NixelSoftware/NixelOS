@@ -3,15 +3,15 @@
 
 #define VIC0_BASE 0x38E00000u
 
-#define VIC_IRQSTATUS     0x000u
-#define VIC_RAWINTR       0x008u
-#define VIC_INTSELECT     0x00Cu
-#define VIC_INTENABLE     0x010u
-#define VIC_INTENCLEAR    0x014u
+#define VIC_IRQSTATUS      0x000u
+#define VIC_RAWINTR        0x008u
+#define VIC_INTSELECT      0x00Cu
+#define VIC_INTENABLE      0x010u
+#define VIC_INTENCLEAR     0x014u
 #define VIC_SWPRIORITYMASK 0x024u
-#define VIC_VECTADDRS     0x100u
-#define VIC_ADDRESS       0xF00u
-#define VIC_PERIPHID0     0xFE0u
+#define VIC_VECTADDRS      0x100u
+#define VIC_ADDRESS        0xF00u
+#define VIC_PERIPHID0      0xFE0u
 
 #define VIC_REG(offset) (*(volatile uint32_t*)(VIC0_BASE + (offset)))
 
@@ -25,12 +25,10 @@ uint32_t s5l_vic_id(void) {
 int s5l_vic_init(void) {
     uint32_t id = s5l_vic_id();
 
-    /* Mask everything while we reprogram the controller. */
     VIC_REG(VIC_INTENCLEAR) = 0xFFFFFFFFu;
     VIC_REG(VIC_INTSELECT) = 0u;
     VIC_REG(VIC_SWPRIORITYMASK) = 0xFFFFu;
 
-    /* Non-vectored mode: VICADDRESS reads back the source number. */
     for (uint32_t i = 0; i < S5L_VIC_MAX_IRQ; i++)
         VIC_REG(VIC_VECTADDRS + i * 4u) = i;
 
@@ -52,6 +50,5 @@ uint32_t s5l_vic_ack(void) {
 }
 
 void s5l_vic_eoi(void) {
-    /* PL192: writing VICADDRESS drops the in-service latch. */
     VIC_REG(VIC_ADDRESS) = 1u;
 }

@@ -3,10 +3,9 @@
 
 #include "types.h"
 
-/* Loaded by oibc above the kernel, well below OpenIBoot's 0x0A000000 heap. */
-#define S5L_RAMDISK_ADDR 0x09200000u
-#define S5L_RAMDISK_MAGIC 0x4D41524Eu /* "NRAM" */
-#define S5L_RAMDISK_VERSION 1u
+#define S5L_RAMDISK_ADDR       0x09200000u
+#define S5L_RAMDISK_MAGIC      0x4D41524Eu
+#define S5L_RAMDISK_VERSION    1u
 #define S5L_RAMDISK_MAX_LENGTH (8u * 1024u * 1024u)
 
 #define S5L_RAMDISK_TYPE_TEXT   1u

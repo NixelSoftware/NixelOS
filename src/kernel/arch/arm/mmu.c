@@ -5,10 +5,15 @@
 
 #define L1_ENTRIES    4096u
 #define SECTION_SIZE  0x00100000u
+#ifdef BOARD_IPHONE3G
+#define RAM_BASE      0x08000000u
+#define RAM_SIZE      0x08000000u
+#define SEC_NORMAL    0x0C0Eu
+#else
 #define RAM_BASE      0x40000000u
 #define RAM_SIZE      0x10000000u
-
 #define SEC_NORMAL    0x1C0Eu
+#endif
 #define SEC_DEVICE    0xC16u
 
 static uint32_t l1_table[L1_ENTRIES] __attribute__((aligned(16384)));
@@ -49,12 +54,18 @@ void arm_mmu_init(void) {
     for (uint32_t i = 0; i < L1_ENTRIES; i++)
         l1_table[i] = 0;
 
+#ifdef BOARD_IPHONE3G
+    map_range(0x38000000u, 0x08000000u, SEC_DEVICE);
+    map_range(0x08000000u, 0x07D00000u, SEC_NORMAL);
+    map_range(0x0FD00000u, 0x00300000u, SEC_DEVICE);
+#else
     map_range(0x08000000u, 0x00200000u, SEC_DEVICE);
     map_range(0x09000000u, 0x00100000u, SEC_DEVICE);
     map_range(0x0A000000u, 0x00100000u, SEC_DEVICE);
     map_range(0x3EF00000u, 0x00100000u, SEC_DEVICE); /* PCI I/O ports */
     map_range(0x3F000000u, 0x00100000u, SEC_DEVICE); /* PCI config, bus 0 */
     map_range(RAM_BASE, RAM_SIZE, SEC_NORMAL);
+#endif
 
     write_ttbcr(0);
     write_ttbr0((uint32_t)l1_table);

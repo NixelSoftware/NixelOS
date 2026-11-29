@@ -6,12 +6,12 @@
 
 #define LCD_WINDOW1 0x58u
 #define LCD_WINDOW2 0x70u
-#define WINDOW_HSPAN  0x00u
-#define WINDOW_SFN    0x04u
-#define WINDOW_ADDR   0x08u
-#define WINDOW_SIZE   0x0Cu
+#define WINDOW_HSPAN 0x00u
+#define WINDOW_SFN   0x04u
+#define WINDOW_ADDR  0x08u
+#define WINDOW_SIZE  0x0Cu
 
-#define LCD_DEFAULT_FB 0x0FD00000u
+#define LCD_DEFAULT_FB     0x0FD00000u
 #define LCD_DEFAULT_WIDTH  320u
 #define LCD_DEFAULT_HEIGHT 480u
 
@@ -53,9 +53,8 @@ static void select_window(uint32_t window) {
 void s5l_lcd_init(void) {
     select_window(LCD_WINDOW2);
 
-    if (fb_base == 0) {
+    if (fb_base == 0)
         select_window(LCD_WINDOW1);
-    }
 
     if (fb_base == 0) {
         fb_base = LCD_DEFAULT_FB;
@@ -138,9 +137,8 @@ void s5l_lcd_text(int x, int y, const char* text, uint16_t fg, uint16_t bg,
 
     s5l_lcd_rect(x, y, (int)(length * 8u * scale), (int)(8u * scale), bg);
 
-    for (uint32_t i = 0; i < length; i++) {
+    for (uint32_t i = 0; i < length; i++)
         draw_char(x + (int)(i * 8u * scale), y, (uint8_t)text[i], fg, scale);
-    }
 }
 
 void s5l_lcd_hex(int x, int y, uint32_t value, uint16_t fg, uint16_t bg,

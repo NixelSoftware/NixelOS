@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Send a kernel (and optional RAM disk) to OpenIBoot and jump.
-
-Requires the phone to be sitting in the OpenIBoot console (USB 0525:1280)
-and oibc on PATH. Example:
-
-    tools/iphone3g/load.py build/arm-iphone3g/kernel-iphone3g.bin \
-        --blob build/arm-iphone3g/ramdisk.img
-"""
 
 import argparse
 import os
@@ -65,19 +57,41 @@ def check_console(fd, attempts=6, timeout=3.0):
     return False
 
 
+def sync_ftl(fd):
+    print("[*] committing a clean FTL context")
+    output = []
+    os.write(fd, b"ftl_sync\n")
+    if not drain(fd, 30.0, r"ACM: Done: ftl_sync", output):
+        return False
+    return b"Success!" in b"".join(output)
+
+
+def setup_touch(fd, path, address):
+    print("[*] initializing Zephyr2 touch")
+    send_file(fd, path, address, 30.0)
+    size = os.path.getsize(path)
+    output = []
+    os.write(fd, f"multitouch_setup {address} {size}\n".encode())
+    if not drain(fd, 90.0, r"ACM: Done: multitouch_setup", output):
+        return False
+    text = b"".join(output)
+    return b"calibration complete" in text and b"interface version" in text
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("kernel")
     parser.add_argument("--kernel-addr", default="0x09000000")
     parser.add_argument("--blob")
     parser.add_argument("--blob-addr", default="0x09200000")
+    parser.add_argument("--touch-fw")
+    parser.add_argument("--touch-addr", default="0x0F000000")
     parser.add_argument("--capture", type=float, default=3.0)
     parser.add_argument("--oibc", default="oibc")
     args = parser.parse_args()
 
     pid, fd = pty.fork()
     if pid == 0:
-        os.chdir("/tmp/")
         os.execvp(args.oibc, [args.oibc])
 
     try:
@@ -92,6 +106,15 @@ def main():
         send_file(fd, args.kernel, args.kernel_addr, 15.0)
         if args.blob:
             send_file(fd, args.blob, args.blob_addr, 30.0)
+
+        if args.touch_fw:
+            if not setup_touch(fd, args.touch_fw, args.touch_addr):
+                print("\n[!] touch setup did not complete; refusing to jump.")
+                return 5
+
+        if not sync_ftl(fd):
+            print("\n[!] ftl_sync did not report Success; refusing to jump.")
+            return 4
 
         print(f"[*] jumping to {args.kernel_addr}")
         os.write(fd, f"go {args.kernel_addr}\n".encode())

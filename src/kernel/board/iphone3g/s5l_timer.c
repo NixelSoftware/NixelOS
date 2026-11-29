@@ -3,8 +3,6 @@
 #include "arch/arch.h"
 
 #define TIMER_BASE 0x3E200000u
-
-/* Timer 4 is the 32-bit channel OpenIBoot and XNU use as the tick source. */
 #define TIMER4_BASE 0xA0u
 
 #define TIMER_CONFIG      0x00u
@@ -20,13 +18,12 @@
 #define TIMER_STATE_START  1u
 #define TIMER_STATE_UPDATE 2u
 
-/* Config 0x1450: PWM/match0 mode, 24 MHz source, /1 divider, match0 IRQ. */
-#define TIMER4_CFG_PWM          (1u << 4)
-#define TIMER4_CFG_CLK_24M      (1u << 6)
-#define TIMER4_CFG_DIV_1        (4u << 8)
-#define TIMER4_CFG_INT0_EN      (1u << 12)
-#define TIMER4_CFG_VALUE        (TIMER4_CFG_PWM | TIMER4_CFG_CLK_24M | \
-                                 TIMER4_CFG_DIV_1 | TIMER4_CFG_INT0_EN)
+#define TIMER4_CFG_PWM     (1u << 4)
+#define TIMER4_CFG_CLK_24M (1u << 6)
+#define TIMER4_CFG_DIV_1   (4u << 8)
+#define TIMER4_CFG_INT0_EN (1u << 12)
+#define TIMER4_CFG_VALUE   (TIMER4_CFG_PWM | TIMER4_CFG_CLK_24M | \
+                            TIMER4_CFG_DIV_1 | TIMER4_CFG_INT0_EN)
 
 #define TIMER4_IRQ_BITS 0x00030000u
 
@@ -54,7 +51,6 @@ static void timer_set_interval(uint32_t hz) {
 void s5l_timer_init(uint32_t hz) {
     timer_set_interval(hz);
 
-    /* Open the timer clock gate (CLK3 bit 5) and stop the channel. */
     *(volatile uint32_t*)CLOCK_GATE_REG &= ~(1u << TIMER_GATE_BIT);
     TIMER4(TIMER_STATE) = 0u;
 
@@ -63,7 +59,6 @@ void s5l_timer_init(uint32_t hz) {
     TIMER4(TIMER_COUNTBUF2) = 0xFFFFFFFFu;
     TIMER4(TIMER_PRESCALER) = 0u;
 
-    /* Start and load the compare buffer. */
     TIMER4(TIMER_STATE) = TIMER_STATE_START | TIMER_STATE_UPDATE;
 }
 
@@ -76,7 +71,6 @@ void s5l_timer_irq(void) {
         TIMER(TIMER_IRQACK) = TIMER4_IRQ_BITS;
     TIMER(TIMER_IRQLATCH) = TIMER4_IRQ_BITS;
 
-    /* PWM mode does not reload at DATA0; restart the match window. */
     TIMER4(TIMER_STATE) = 0u;
     TIMER4(TIMER_COUNTBUF) = interval;
     TIMER4(TIMER_STATE) = TIMER_STATE_START | TIMER_STATE_UPDATE;
@@ -92,7 +86,6 @@ uint32_t s5l_timer_hz(void) {
     return rate_hz;
 }
 
-/* arch_timer_* hooks for the generic kernel. */
 static int started;
 
 void arch_timer_init(uint32_t hz) {

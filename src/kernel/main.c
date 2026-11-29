@@ -460,12 +460,18 @@ void kernel_main(const arch_boot_info_t* boot) {
     debug_print("[INIT] Display init...\n");
 
     uint32_t width = boot->fb_width, height = boot->fb_height;
+#ifdef BOARD_IPHONE3G
+    if (width >= 320 && width <= SCREEN_MAX_WIDTH &&
+        height >= 240 && height <= SCREEN_MAX_HEIGHT) {
+#else
     if (width >= 640 && width <= SCREEN_MAX_WIDTH &&
         height >= 480 && height <= SCREEN_MAX_HEIGHT) {
+#endif
         screen_width = width;
         screen_height = height;
     }
     display_init(boot->fb_addr, boot->fb_bpp, boot->fb_pitch);
+
 
     if (boot->flags & BOOT_FLAG_VERBOSE) {
         kernel_verbose = 1;

@@ -1,0 +1,10 @@
+#ifndef BOARD_IPHONE3G_S5L_POWER_H
+#define BOARD_IPHONE3G_S5L_POWER_H
+
+#include "types.h"
+
+void s5l_power_init(void);
+void s5l_power_poll(void);
+__attribute__((noreturn)) void s5l_power_reboot(void);
+
+#endif

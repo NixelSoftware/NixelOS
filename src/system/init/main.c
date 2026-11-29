@@ -91,6 +91,18 @@ static int console_read_reply(char* line, uint32_t capacity) {
 }
 
 void nixinit_session_task(void* arg) {
+#ifdef BOARD_IPHONE3G
+    if (have_wm) {
+        current_task->uid = 0;
+        current_task->gid = 0;
+        const char* home = "/root";
+        unsigned i = 0;
+        do { current_task->cwd[i] = home[i]; } while (home[i++]);
+        debug_print("[NIXINIT] Auto-login root, starting desktop\n");
+        desktop_service(arg);
+        return;
+    }
+#endif
     if (have_wm && have_dm) {
         debug_print("[NIXINIT] Starting display manager\n");
         login_screen_task(arg);

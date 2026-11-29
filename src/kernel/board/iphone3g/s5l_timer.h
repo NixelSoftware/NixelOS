@@ -3,7 +3,6 @@
 
 #include "types.h"
 
-/* Timer input is the fixed 12 MHz timebase (24 MHz clock / 2). */
 #define S5L_TIMER_FREQUENCY 12000000u
 #define S5L_TIMER_HZ        100u
 

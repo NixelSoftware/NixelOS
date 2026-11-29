@@ -2,8 +2,13 @@
 #include "mm.h"
 #include "mmu.h"
 
+#ifdef BOARD_IPHONE3G
+#define RAM_BASE 0x08000000u
+#define HEAP_END 0x0E000000u
+#else
 #define RAM_BASE 0x40000000u
 #define HEAP_END 0x4F000000u
+#endif
 
 extern uint8_t __bss_end[];
 

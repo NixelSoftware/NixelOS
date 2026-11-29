@@ -92,6 +92,14 @@ void startscreen_show(const char* status_text, int percent) {
     draw_spinner(spin_cx, spin_cy, spin_frame);
     display_blit();
 
+#ifdef BOARD_IPHONE3G
+    if (status_text) {
+        display_fill_rect(0, SCREEN_HEIGHT - 12, SCREEN_WIDTH, 12, 0x00000000);
+        draw_string(4, SCREEN_HEIGHT - 12, status_text, 0x00FFFFFF);
+        display_blit_rect(0, SCREEN_HEIGHT - 12, SCREEN_WIDTH, 12);
+    }
+#endif
+
     int sx = spin_cx - SPIN_RADIUS - SPIN_DOT_SIZE;
     int sy = spin_cy - SPIN_RADIUS - SPIN_DOT_SIZE;
     int sw = 2 * (SPIN_RADIUS + SPIN_DOT_SIZE);
