@@ -1151,4 +1151,4 @@ run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
 		-serial file:$(ARM_BUILD)/run-serial.log
 
 clean-arm:
-	$(PYTHON) -c "from pathlib import Path; [p.unlink(missing_ok=True) for p in Path('$(ARM_BUILD)').glob('*')]"
+	$(PYTHON) -c "import shutil; from pathlib import Path; p=Path('$(ARM_BUILD)'); shutil.rmtree(p) if p.exists() else None"
