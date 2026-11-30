@@ -21,7 +21,7 @@ from tools.disk_layout import (
 TOTAL_SIZE_MB = 50
 TOTAL_SECTORS = TOTAL_SIZE_MB * 1024 * 1024 // SECTOR_SIZE
 BUNDLED_FILES = [
-    "ncc.bin", "designer.bin", "chess.bin", "calc.bin", "files.bin", "hexview.bin", "mines.bin",
+    "ncc.bin", "designer.bin", "camera.bin", "chess.bin", "calc.bin", "files.bin", "hexview.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
     "userhello.bin", "sound.bin", "fastfetch.bin", "oobe.bin", "setwall.bin",

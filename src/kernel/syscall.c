@@ -22,6 +22,10 @@
 #include "net/dns.h"
 #include "net/icmp.h"
 #include "../system/graphics/wm/wm.h"
+#ifndef NIXEL_ARM
+#include "drivers/usb/uvc.h"
+#include "hal/usb_report.h"
+#endif
 
 #define SYS_WRITE_MAX 256u
 //#define SYS_FS_READ_MAX 16384u
@@ -185,6 +189,9 @@ static uint8_t ping_identifier_in_use(uint16_t identifier) {
 void syscall_forget_address_space(uint32_t directory_address) {
     if (!directory_address) return;
     audio_mixer_close(directory_address);
+#ifndef NIXEL_ARM
+    camera_close(directory_address);
+#endif
     for (uint32_t i = 0; i < USER_PING_REQUEST_MAX; i++) {
         if (user_ping_requests[i].owner_directory == directory_address)
             user_ping_requests[i].active = 0;
@@ -249,6 +256,38 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
         case SYS_GET_TICKS:
             sc->result = frame_timer;
             return;
+#ifndef NIXEL_ARM
+        case SYS_CAMERA_OPEN: {
+            user_camera_info_t info;
+            if (!user_writable(sc->arg[0], sizeof(info))) { sc->result = (uint32_t)-1; return; }
+            int result = camera_open(arch_current_address_space(), &info);
+            if (!result) *(user_camera_info_t*)sc->arg[0] = info;
+            sc->result = (uint32_t)result;
+            return;
+        }
+        case SYS_CAMERA_READ: {
+            uint32_t pixels = sc->arg[0], capacity = sc->arg[1], out = sc->arg[2];
+            user_camera_info_t info;
+            if ((pixels & 3) || !user_writable(pixels, capacity) || !user_writable(out, sizeof(info))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            int result = camera_read(arch_current_address_space(), (uint32_t*)pixels, capacity, &info);
+            if (result >= 0) *(user_camera_info_t*)out = info;
+            sc->result = (uint32_t)result;
+            return;
+        }
+        case SYS_USB_REPORT: {
+            uint32_t out = sc->arg[0], capacity = sc->arg[1];
+            if (capacity > 8192 || !user_writable(out, capacity)) { sc->result = (uint32_t)-1; return; }
+            sc->result = usb_report((char*)out, capacity);
+            return;
+        }
+        case SYS_CAMERA_CLOSE:
+            camera_close(arch_current_address_space());
+            sc->result = 0;
+            return;
+#endif
         case SYS_PCI_DEVICE_INFO: {
             uint32_t index = sc->arg[0];
             uint32_t out_addr = sc->arg[1];

@@ -215,6 +215,7 @@ BOARD_C_PC := \
   src/kernel/drivers/ps2.c src/kernel/drivers/rtc.c \
   src/kernel/drivers/usb/uhci.c src/kernel/drivers/usb/ehci_handoff.c \
   src/kernel/drivers/usb/ehci.c \
+  src/kernel/drivers/usb/uvc.c src/kernel/drivers/usb/uvc_proto.c \
   src/kernel/drivers/nvme.c src/kernel/drivers/ahci.c
 
 ifeq ($(ARCH),i386)
@@ -244,7 +245,7 @@ src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o
 
 STANDARD_APPS := files mines chess calc hexview floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
-                 lspci demo3d irc telnetd taskmgr tunnel ncc designer
+                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera
 APPS := $(STANDARD_APPS) doom syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin fastfetch.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.
@@ -539,6 +540,13 @@ test-audio:
 .PHONY: test-usb-native
 test-usb-native:
 	sh src/kernel/drivers/usb/tests/run_native_tests.sh
+
+.PHONY: test-uvc
+test-uvc:
+	$(CC) -std=c99 -Wall -Wextra -Werror src/kernel/drivers/usb/tests/uvc_test.c src/kernel/drivers/usb/uvc_proto.c -o /tmp/nixel-test-uvc
+	/tmp/nixel-test-uvc
+
+src/kernel/drivers/usb/uvc.o src/kernel/drivers/usb/uvc_proto.o src/kernel/drivers/usb/ehci.o: src/kernel/drivers/usb/uvc.h src/kernel/drivers/usb/uvc_proto.h src/kernel/drivers/usb/ehci.h
 
 .PHONY: test-usb-handoff
 test-usb-handoff:
