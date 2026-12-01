@@ -4,6 +4,7 @@
 extern uint32_t arch_user_kernel_esp;
 static task_t task_list[MAX_TASKS];
 task_t* current_task;
+volatile int32_t current_task_id;
 static arch_fpu_state_t initial_fpu_state;
 static uint32_t next_generation;
 
@@ -56,6 +57,7 @@ void task_schedule_next(void) {
     previous->arch.user_kernel_esp = arch_user_kernel_esp;
     previous->arch.user_exit_requested = arch_user_exit_requested;
     current_task = next;
+    current_task_id = next ? (int32_t)next->id : -1;
     arch_fpu_restore(&next->arch.fpu_state);
     arch_user_kernel_esp = next->arch.user_kernel_esp;
     arch_user_exit_requested = next->arch.user_exit_requested |
@@ -289,12 +291,18 @@ void tasking_init(void) {
     if (!arch_fpu_init(&initial_fpu_state)) __builtin_trap();
     for (int i = 0; i < MAX_TASKS; i++) { task_list[i].state = TASK_STATE_UNUSED; task_list[i].id = i; }
     current_task = &task_list[0];
+    current_task_id = 0;
     setup(current_task, idle_main, 0, "init");
     task_t* idle = &task_list[MAX_TASKS - 1];
     setup(idle, idle_main, 0, "idle");
     scheduler_init(current_task, idle, 0);
     current_task->base_nice = -5;
     scheduler_set_nice(current_task, -5, 0);
+}
+
+int task_state_of(int id) {
+    if (id < 0 || id >= MAX_TASKS) return -1;
+    return (int)task_list[id].state;
 }
 
 int task_snapshot(task_info_t* output, int capacity) {

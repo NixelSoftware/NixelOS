@@ -9,6 +9,10 @@
 #define RAM_BASE      0x08000000u
 #define RAM_SIZE      0x08000000u
 #define SEC_NORMAL    0x0C0Eu
+#elif defined(BOARD_SMDK6410_CRUZ_FULL)
+#define RAM_BASE      0x50000000u
+#define RAM_SIZE      0x10000000u
+#define SEC_NORMAL    0x0C0Eu
 #else
 #define RAM_BASE      0x40000000u
 #define RAM_SIZE      0x10000000u
@@ -58,6 +62,9 @@ void arm_mmu_init(void) {
     map_range(0x38000000u, 0x08000000u, SEC_DEVICE);
     map_range(0x08000000u, 0x07D00000u, SEC_NORMAL);
     map_range(0x0FD00000u, 0x00300000u, SEC_DEVICE);
+#elif defined(BOARD_SMDK6410_CRUZ_FULL)
+    map_range(RAM_BASE, RAM_SIZE, SEC_NORMAL);
+    map_range(0x70000000u, 0x10000000u, SEC_DEVICE);
 #else
     map_range(0x08000000u, 0x00200000u, SEC_DEVICE);
     map_range(0x09000000u, 0x00100000u, SEC_DEVICE);
@@ -75,7 +82,8 @@ void arm_mmu_init(void) {
     arch_isb();
 
     uint32_t sctlr = read_sctlr();
-    sctlr |= (1u << 0) | (1u << 2) | (1u << 12);
+    sctlr &= ~(1u << 1);
+    sctlr |= (1u << 0) | (1u << 2) | (1u << 12) | (1u << 22);
     write_sctlr(sctlr);
 
     active_root = (uint32_t)l1_table;

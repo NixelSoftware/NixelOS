@@ -1,4 +1,7 @@
 #include "wifi_commands.h"
+#ifdef BOARD_IPHONE3G
+#include "s5l_sdio.h"
+#endif
 #include "../../kernel/hal/wifi.h"
 
 static void emit(shell_output_fn out, const char* text) { if (out) out(text); }
@@ -213,3 +216,18 @@ void shell_wifi_status(shell_output_fn out) {
         emit(out,"\n");
     }
 }
+
+#ifdef BOARD_IPHONE3G
+void shell_wifi_probe(shell_output_fn out) {
+    emit(out, s5l_sdio_probe_text());
+}
+
+void shell_wifi_upload(shell_output_fn out) {
+    emit(out, "88W8686 firmware upload\n");
+    if (s5l_sdio_upload_firmware(out) < 0)
+        emit(out, "Firmware upload failed.\n");
+}
+#else
+void shell_wifi_probe(shell_output_fn out) { emit(out, "Not supported\n"); }
+void shell_wifi_upload(shell_output_fn out) { emit(out, "Not supported\n"); }
+#endif

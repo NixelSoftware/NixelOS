@@ -145,7 +145,7 @@ else ifeq ($(ARCH),arm)
   ifeq ($(BOARD),pc)
     BOARD := virt
   endif
-  ifeq ($(filter $(BOARD),virt iphone3g),)
+  ifeq ($(filter $(BOARD),virt iphone3g, smdk6410_cruz, goyave),)
     $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt or BOARD=iphone3g)
   endif
 else
@@ -808,7 +808,17 @@ else
   ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy
 endif
 
-FULL_CFLAGS := $(if $(filter 1,$(FULL)),-DBOARD_IPHONE3G=1,)
+ifeq ($(FULL),1)
+  ifeq ($(BOARD),iphone3g)
+    FULL_CFLAGS := -DBOARD_IPHONE3G=1
+  else ifeq ($(BOARD),smdk6410_cruz)
+    FULL_CFLAGS := -DBOARD_SMDK6410_CRUZ_FULL=1
+  else
+    FULL_CFLAGS :=
+  endif
+else
+  FULL_CFLAGS :=
+endif
 ARM_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -g \
               -DSTARTUP_TRACE=0 -ffreestanding -fno-pie -fno-common -fno-builtin \
               -Wall -Wextra -nostdlib -Wa,--noexecstack $(FULL_CFLAGS) \
@@ -853,6 +863,7 @@ ARM_CORE_SRC := \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
   src/system/graphics/wm/touchui.c \
+  src/system/graphics/wm/touchkbd.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/session.c src/system/graphics/settings/settings.c \
@@ -874,7 +885,8 @@ endif
 ARM_CORE_OBJS := $(patsubst src/%.c,$(ARM_BUILD)/obj/%.o,$(ARM_CORE_SRC))
 ARM_WM_OBJS := $(filter $(ARM_BUILD)/obj/system/graphics/wm/%,$(ARM_CORE_OBJS))
 $(ARM_WM_OBJS): src/kernel/types.h src/system/graphics/wm/wm.h \
-                src/system/graphics/wm/touchui.h
+                src/system/graphics/wm/touchui.h \
+                src/system/graphics/wm/touchkbd.h
 
 ARM_WOLF_OBJ := $(addprefix $(ARM_BUILD)/wolf/,$(addsuffix .o,sha sha256 hmac hash pwdbased aes))
 ARM_WOLF_CFLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS \
@@ -897,7 +909,8 @@ ARM_OBJS := \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o $(ARM_BUILD)/virt_pci.o \
   $(ARM_BUILD)/irq_full.o $(ARM_BUILD)/uart.o $(ARM_BUILD)/s5l_vic.o \
   $(ARM_BUILD)/s5l_timer.o $(ARM_BUILD)/s5l_lcd.o $(ARM_BUILD)/s5l_ramdisk.o \
-  $(ARM_BUILD)/s5l_power.o
+  $(ARM_BUILD)/s5l_power.o $(ARM_BUILD)/s5l_i2c.o $(ARM_BUILD)/s5l_battery.o \
+  $(ARM_BUILD)/s5l_sdio.o $(ARM_BUILD)/wifi_fw.o
   else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/boot.o \
@@ -921,16 +934,32 @@ ARM_OBJS := \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o $(ARM_BUILD)/virt_pci.o
 endif
 
-.PHONY: arm-kernel run-arm run-arm-gui clean-arm
+.PHONY: arm-kernel run-arm run-arm-gui clean-arm goyave-bootimg
 
 ifeq ($(BOARD),iphone3g)
 arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-iphone3g.bin
 
 $(ARM_BUILD)/kernel-iphone3g.bin: $(ARM_KERNEL)
 	$(ARM_OBJCOPY) -O binary $< $@
+else ifeq ($(BOARD),goyave)
+arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-goyave.bin
+
+$(ARM_BUILD)/kernel-goyave.bin: $(ARM_KERNEL)
+	$(ARM_OBJCOPY) -O binary $< $@
+else ifeq ($(BOARD),smdk6410_cruz)
+arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-smdk6410_cruz.bin $(ARM_BUILD)/kernel-smdk6410_cruz.uimg
+
+$(ARM_BUILD)/kernel-smdk6410_cruz.bin: $(ARM_KERNEL)
+	$(ARM_OBJCOPY) -O binary $< $@
+
+$(ARM_BUILD)/kernel-smdk6410_cruz.uimg: $(ARM_BUILD)/kernel-smdk6410_cruz.bin tools/mkuimage.py
+	$(PYTHON) tools/mkuimage.py $< $@ --load 0x50008000 --entry 0x50008000 --name "NixelOS smdk6410_cruz"
 else
 arm-kernel: $(ARM_KERNEL)
 endif
+
+goyave-bootimg: $(ARM_BUILD)/kernel-goyave.bin
+	$(PYTHON) tools/goyave_boot.py firmware/goyave/KERNEL.img $(ARM_BUILD)/kernel-goyave.bin $(ARM_BUILD)/KERNEL-nixel.img
 
 $(ARM_BUILD):
 	$(PYTHON) -c "from pathlib import Path; Path('$@').mkdir(parents=True, exist_ok=True)"
@@ -945,6 +974,9 @@ else
 $(ARM_BUILD)/vectors.o: $(ARCH_DIR)/vectors.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 endif
+
+$(ARM_BUILD)/vectors.o: $(VECTORS_SRC) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 $(ARM_BUILD)/task_switch.o: $(ARCH_DIR)/task_switch.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
@@ -973,19 +1005,86 @@ $(ARM_BUILD)/s5l_ramdisk.o: $(ARM_BOARD_SRC)/s5l_ramdisk.c $(ARM_BOARD_SRC)/s5l_
 
 $(ARM_BUILD)/s5l_power.o: $(ARM_BOARD_SRC)/s5l_power.c $(ARM_BOARD_SRC)/s5l_power.h $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
-else
+else ifeq ($(BOARD),goyave)
+$(ARM_BUILD)/head.o: $(ARM_BOARD_SRC)/head.S | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/goyave_display.o: $(ARM_BOARD_SRC)/display.c $(ARM_BOARD_SRC)/display.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/gic.o: $(ARM_BOARD_SRC)/gic.c $(ARM_BOARD_SRC)/gic.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/timer.o: $(ARM_BOARD_SRC)/timer.c $(ARM_BOARD_SRC)/timer.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/i2c.o: $(ARM_BOARD_SRC)/i2c.c $(ARM_BOARD_SRC)/i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/touch.o: $(ARM_BOARD_SRC)/touch.c $(ARM_BOARD_SRC)/touch.h $(ARM_BOARD_SRC)/i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/adi.o: $(ARM_BOARD_SRC)/adi.c $(ARM_BOARD_SRC)/adi.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_i2c.o: $(ARM_BOARD_SRC)/s5l_i2c.c $(ARM_BOARD_SRC)/s5l_i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_battery.o: $(ARM_BOARD_SRC)/s5l_battery.c $(ARM_BOARD_SRC)/s5l_battery.h $(ARM_BOARD_SRC)/s5l_i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_sdio.o: $(ARM_BOARD_SRC)/s5l_sdio.c $(ARM_BOARD_SRC)/s5l_sdio.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/wifi_fw.o: $(ARM_BOARD_SRC)/wifi_fw.S firmware/sd8686.ucode firmware/sd8686_helper.ucode | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else ifeq ($(BOARD),virt)
 $(ARM_BUILD)/boot.o: $(ARCH_DIR)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+endif
+
+ifeq ($(BOARD),smdk6410_cruz)
+$(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+
+$(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_vic.o: $(ARM_BOARD_SRC)/s3c_vic.c $(ARM_BOARD_SRC)/s3c_vic.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_timer.o: $(ARM_BOARD_SRC)/s3c_timer.c $(ARM_BOARD_SRC)/s3c_timer.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_irq.o: $(ARM_BOARD_SRC)/s3c_irq.c $(ARM_BOARD_SRC)/s3c_irq.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_lcd.o: $(ARM_BOARD_SRC)/s3c_lcd.c $(ARM_BOARD_SRC)/s3c_lcd.h $(ARM_HEADERS) src/system/graphics/fonts/font_8x8.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/rootfs.o: $(ARM_BOARD_SRC)/rootfs.S build/arm-iphone3g-full/root.img | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_touch.o: $(ARM_BOARD_SRC)/s3c_touch.c $(ARM_BOARD_SRC)/s3c_touch.h $(ARM_BOARD_SRC)/s3c_lcd.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 endif
 
 $(ARM_BUILD)/mmu.o: $(ARCH_DIR)/mmu.c $(ARCH_DIR)/mmu.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
+ifneq ($(BOARD),goyave)
 $(ARM_BUILD)/gic.o: $(ARCH_DIR)/gic.c $(ARCH_DIR)/gic.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 $(ARM_BUILD)/timer.o: $(ARCH_DIR)/timer.c $(ARCH_DIR)/timer.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+endif
 
 $(ARM_BUILD)/irq.o: $(ARCH_DIR)/irq.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@

@@ -90,9 +90,19 @@ static int console_read_reply(char* line, uint32_t capacity) {
     return console_readline(line, capacity, 0);
 }
 
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+volatile uint32_t cruz_session_stage;
+#endif
+
 void nixinit_session_task(void* arg) {
-#ifdef BOARD_IPHONE3G
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_session_stage = 1;
+#endif
+#if defined(BOARD_IPHONE3G) || defined(BOARD_SMDK6410_CRUZ_FULL)
     if (have_wm) {
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+        cruz_session_stage = 3;
+#endif
         current_task->uid = 0;
         current_task->gid = 0;
         const char* home = "/root";
@@ -116,10 +126,16 @@ void nixinit_session_task(void* arg) {
     }
 #endif
     if (have_wm && have_dm) {
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+        cruz_session_stage = 4;
+#endif
         debug_print("[NIXINIT] Starting display manager\n");
         login_screen_task(arg);
         return;
     }
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_session_stage = 5;
+#endif
     debug_print("[NIXINIT] Starting text login\n");
     current_task->shell_output = console_print;
     console_clear();

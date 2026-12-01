@@ -7,8 +7,21 @@
 
 _start:
     cpsid   if
+
+    mrs     r0, cpsr
+    and     r1, r0, #0x1F
+    cmp     r1, #0x1A
+    bne     1f
+    mov     r1, #0x13
+    orr     r1, r1, #0xC0
+    msr     spsr_cxsf, r1
+    adr     lr, 1f
+    msr     elr_hyp, lr
+    eret
+1:
     mov     r4, r2
 
+#ifndef NIXEL_KEEP_MMU
     mrc     p15, 0, r0, c1, c0, 0
     mov     r1, #0
     mcr     p15, 0, r1, c7, c14, 0
@@ -22,6 +35,7 @@ _start:
     mcr     p15, 0, r0, c1, c0, 0
     mov     r0, #0
     mcr     p15, 0, r0, c7, c5, 4
+#endif
 
     ldr     r0, =__bss_start
     ldr     r1, =__bss_end

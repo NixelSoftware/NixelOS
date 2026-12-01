@@ -24,6 +24,8 @@ void wm_draw_windows(void);
 void wm_draw_taskbar(uint8_t start_menu_open);
 void wm_poll(void);
 void wm_invalidate(void);
+void wm_inject_char(char c);
+void wm_inject_text(const char* text);
 /* Schedule a repaint of one registered window's rectangle. */
 void wm_invalidate_window(const Window* window);
 /* Consume the area the next frame must repaint. */

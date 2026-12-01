@@ -28,13 +28,18 @@
 #include "touchui.h"
 #endif
 #ifdef BOARD_IPHONE3G
+#include "touchkbd.h"
 extern int s5l_home_button_pressed(void);
+extern int s5l_volume_up_pressed(void);
+extern int s5l_battery_percent(void);
+extern void s5l_touch_reset(void);
 #endif
 
 static Window* windows[WM_MAX_WINDOWS];
 static uint32_t window_directories[WM_MAX_WINDOWS];
 static void (*invalidate)(void);
 static os_api_t* wm_api;
+volatile uint32_t wm_poll_count;
 static int32_t mouse_x = 400;
 static int32_t mouse_y = 300;
 static Window* dragging_window;
@@ -1429,6 +1434,33 @@ static void handle_mouse_event(const os_input_event_t* event) {
     previous_right = right;
     uint8_t left = event->mouse_buttons & 1;
     uint8_t click_down = left && !previous_left_button;
+#ifdef BOARD_IPHONE3G
+    if (touchkbd_contains(mouse_x, mouse_y)) {
+        if (click_down) touchkbd_tap(mouse_x, mouse_y);
+        previous_left_button = left;
+        return;
+    }
+    if (click_down && touchkbd_visible()) {
+        int terminal_focused = 0;
+        for (int i = WM_MAX_WINDOWS - 1; i >= 0; i--) {
+            Window* window = windows[i];
+            if (!window || !window->visible || !window->focused) continue;
+            if (terminal_for_window(window)) { terminal_focused = 1; break; }
+        }
+        if (!terminal_focused) touchkbd_hide();
+    }
+    if (click_down && !touchkbd_visible()) {
+        for (int i = WM_MAX_WINDOWS - 1; i >= 0; i--) {
+            Window* window = windows[i];
+            if (window && window->visible && window->focused &&
+                terminal_for_window(window)) {
+                touchkbd_show();
+                previous_left_button = left;
+                return;
+            }
+        }
+    }
+#endif
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         user_window_slot_t* slot = user_slot_for_window(windows[i]);
         if (slot && slot->fullscreen && slot->window.focused && slot->window.visible) {
@@ -1781,6 +1813,31 @@ static void handle_key_event(const os_input_event_t* event) {
     }
 }
 
+void wm_inject_text(const char* text) {
+    if (!text) return;
+    while (*text)
+        wm_inject_char(*text++);
+}
+
+void wm_inject_char(char c) {
+    MUTEX_GUARD(kernel_mutex);
+    for (int i = WM_MAX_WINDOWS - 1; i >= 0; i--) {
+        Window* window = windows[i];
+        if (!window || !window->visible || !window->focused)
+            continue;
+        if (!window->handle_key)
+            return;
+        uint32_t previous = window_context_enter(i);
+        font_text_scope_t scope = font_text_scope_begin(window_text_bounds(window));
+        window->handle_key(window, c);
+        font_text_scope_end(scope);
+        window_context_leave(previous);
+        if (terminal_for_window(window)) wm_invalidate_window(window);
+        else request_redraw();
+        return;
+    }
+}
+
 uint8_t wm_start_menu_is_open(void) {
     MUTEX_GUARD(kernel_mutex);
     return start_menu_is_open();
@@ -1846,7 +1903,18 @@ static void handle_display_resize(void) {    if (!display_take_resize()) return;
     request_redraw();
 }
 
+static int terminal_focused(void) {
+    for (int i = WM_MAX_WINDOWS - 1; i >= 0; i--) {
+        Window* window = windows[i];
+        if (window && window->visible && window->focused &&
+            terminal_for_window(window))
+            return 1;
+    }
+    return 0;
+}
+
 void wm_poll(void) {
+    wm_poll_count++;
     startup_trace_poll(1);
     uint32_t clock_flags = task_irq_save();
     uint64_t requested = scheduler_clock();
@@ -1858,13 +1926,32 @@ void wm_poll(void) {
     task_irq_restore(clock_flags);
 #ifdef BOARD_IPHONE3G
     static uint8_t home_ticks;
+    static uint16_t home_hold;
     if (s5l_home_button_pressed()) {
         if (home_ticks < 5)
             home_ticks++;
+        if (home_hold < 2000)
+            home_hold++;
+        if (home_hold == 1500)
+            s5l_touch_reset();
         if (home_ticks == 5)
             mobile_home();
     } else {
         home_ticks = 0;
+        home_hold = 0;
+    }
+
+    static uint8_t volume_ticks;
+    static uint8_t volume_step;
+    if (s5l_volume_up_pressed()) {
+        if (volume_ticks < 5)
+            volume_ticks++;
+        if (volume_ticks == 5 && terminal_focused()) {
+            wm_inject_text(volume_step ? "wifi-upload\n" : "wifi-probe\n");
+            volume_step ^= 1;
+        }
+    } else {
+        volume_ticks = 0;
     }
 #endif
     handle_display_resize();
@@ -1890,6 +1977,15 @@ void wm_poll(void) {
                 damage_add((text_rect_t){0, WM_TASKBAR_Y, SCREEN_WIDTH, SCREEN_HEIGHT});
                 redraw_pending = 1;
             }
+#ifdef BOARD_IPHONE3G
+            static int last_battery = -2;
+            int battery = s5l_battery_percent();
+            if (battery != last_battery) {
+                last_battery = battery;
+                damage_add((text_rect_t){0, 0, SCREEN_WIDTH, 32});
+                redraw_pending = 1;
+            }
+#endif
         }
     }
 
