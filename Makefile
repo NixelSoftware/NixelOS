@@ -145,7 +145,7 @@ else ifeq ($(ARCH),arm)
   ifeq ($(BOARD),pc)
     BOARD := virt
   endif
-  ifeq ($(filter $(BOARD),virt iphone3g, smdk6410_cruz, goyave),)
+  ifeq ($(filter $(BOARD),virt iphone3g, smdk6410_cruz, goyave klte),)
     $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt or BOARD=iphone3g)
   endif
 else
@@ -965,6 +965,9 @@ arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-iphone3g.bin
 
 $(ARM_BUILD)/kernel-iphone3g.bin: $(ARM_KERNEL)
 	$(ARM_OBJCOPY) -O binary $< $@
+else ifeq ($(BOARD),klte)
+include src/kernel/board/klte/klte.mk
+arm-kernel: klte-bootimg
 else ifeq ($(BOARD),goyave)
 arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-goyave.bin
 
