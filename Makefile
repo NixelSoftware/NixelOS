@@ -245,7 +245,7 @@ src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o
 
 STANDARD_APPS := files mines chess calc hexview floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
-                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera
+                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg
 APPS := $(STANDARD_APPS) doom syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin fastfetch.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.
@@ -414,6 +414,27 @@ fastfetch.bin: src/include/os_version.h
 	$(MAKE) -C src/apps/fastfetch CC="$(CC)" LD="$(LD)" OBJCOPY="$(OBJCOPY)" NASM="$(NASM)" PYTHON="$(PYTHON)"
 	$(PYTHON) -c "from pathlib import Path; Path('fastfetch.bin').write_bytes(Path('src/apps/fastfetch/fastfetch.bin').read_bytes())"
 
+PACKAGE_BINS := pkg.bin fastfetch.bin curl.bin http_test.bin netdiag.bin ping.bin lspci.bin sysdiag.bin
+PACKAGE_ARM_NAMES := pkg curl http_test netdiag ping lspci sysdiag
+PACKAGE_ARM_BINS := $(addsuffix _arm.bin,$(PACKAGE_ARM_NAMES))
+PKG_REPO ?= pkg.nixelos.org
+PKG_REPO_BASE ?= /repo
+src/apps/pkg/main.o: CFLAGS += -DPKG_REPO_HOST='"$(PKG_REPO)"' -DPKG_REPO_BASE='"$(PKG_REPO_BASE)"'
+
+.PHONY: packages packages-x86 packages-arm
+packages: $(PACKAGE_BINS) $(PACKAGE_ARM_BINS)
+	$(PYTHON) tools/build_packages.py
+
+packages-x86: $(PACKAGE_BINS)
+	$(PYTHON) tools/build_packages.py --arch x86
+
+packages-arm: $(PACKAGE_ARM_BINS)
+	$(PYTHON) tools/build_packages.py --arch arm
+
+.PHONY: test-packages
+test-packages:
+	$(PYTHON) tools/tests/test_nixpkg.py
+
 src/boot.bin: Makefile src/boot/boot.asm
 	$(NASM) -f bin src/boot/boot.asm -o $@
 
@@ -465,7 +486,7 @@ clean-build:
 # Everything generated, including ARM outputs. Kept out of clean-build, which
 # also runs after every os.img build.
 clean: clean-build
-	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
+	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); shutil.rmtree('dist', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
 
 src/kernel/net/broadcom/b44.o: src/kernel/net/broadcom/b44.h src/kernel/net/broadcom/b44_regs.h src/kernel/hal/net_types.h
 src/kernel/hal/net.o: src/kernel/net/broadcom/b44.h
@@ -660,6 +681,7 @@ WIFI_CRYPTO_VENDOR := src/system/libraries/tls/vendor/wolfssl
 WIFI_CRYPTO_OBJECTS := $(addprefix $(WIFI_SECURITY_DIR)/wolf_,$(addsuffix .o,sha sha256 hmac hash pwdbased aes))
 WIFI_CRYPTO_FLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS -I$(WIFI_SECURITY_DIR) -Isrc/system/libraries/tls/compat -I$(WIFI_CRYPTO_VENDOR) -fno-builtin -fno-stack-protector
 KERNEL_OBJ += $(WIFI_SECURITY_DIR)/wpa2.o $(WIFI_SECURITY_DIR)/ccmp.o $(WIFI_SECURITY_DIR)/handshake.o $(WIFI_CRYPTO_OBJECTS)
+$(KERNEL_OBJ): CFLAGS += -Os
 src/kernel/kernel.bin: $(WIFI_SECURITY_DIR)/wpa2.o $(WIFI_SECURITY_DIR)/ccmp.o $(WIFI_SECURITY_DIR)/handshake.o $(WIFI_CRYPTO_OBJECTS)
 $(WIFI_SECURITY_DIR)/wpa2.o $(WIFI_SECURITY_DIR)/ccmp.o $(WIFI_SECURITY_DIR)/handshake.o: CFLAGS += $(WIFI_CRYPTO_FLAGS)
 $(WIFI_SECURITY_DIR)/wpa2.o: $(WIFI_SECURITY_DIR)/wpa2.c $(WIFI_SECURITY_DIR)/wpa2.h $(WIFI_SECURITY_DIR)/user_settings.h
@@ -1198,7 +1220,7 @@ $(ARM_BUILD)/font_8x8.o: src/system/graphics/fonts/font_8x8.c src/system/graphic
 $(ARM_KERNEL): $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
 	$(ARM_CC) $(ARM_CFLAGS) -T $(ARM_LDSCRIPT) $(ARM_OBJS) -o $@ -Wl,--build-id=none -lgcc
 
-ARM_APP_NAMES := sound userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc
+ARM_APP_NAMES := sound userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc pkg
 ARM_APP_BINS := $(addsuffix _arm.bin,$(ARM_APP_NAMES))
 
 .PHONY: arm-apps
@@ -1207,6 +1229,7 @@ arm-apps: $(ARM_APP_BINS)
 ARM_APP_DIR := $(ARM_BUILD)/app
 ARM_APP_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -ffreestanding \
   -fno-pie -fno-builtin -nostdlib -Isrc/kernel -Isrc/system/user -Isrc/system/graphics/fonts
+$(ARM_APP_DIR)/pkg.o: ARM_APP_CFLAGS += -DPKG_REPO_HOST='"$(PKG_REPO)"' -DPKG_REPO_BASE='"$(PKG_REPO_BASE)"'
 
 $(ARM_APP_DIR):
 	$(PYTHON) -c "from pathlib import Path; Path('$@').mkdir(parents=True, exist_ok=True)"

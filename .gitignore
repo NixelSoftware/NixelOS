@@ -30,3 +30,4 @@ addedfeatures.txt
 .oibc-history
 
 build/*
+/dist/
