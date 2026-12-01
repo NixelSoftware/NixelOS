@@ -28,6 +28,16 @@
 #include "mm.h"
 #include "syscall.h"
 #include "hal/audio.h"
+#ifdef BOARD_IPHONE3G
+#include "s5l_battery.h"
+#include "s5l_touch.h"
+#endif
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+#include "s3c_touch.h"
+volatile uint32_t cruz_main_stage;
+volatile uint32_t cruz_desktop_stage;
+volatile int32_t cruz_login_pid = -1;
+#endif
 #include "hal/usb.h"
 #include "hal/net.h"
 #include "hal/net_types.h"
@@ -406,15 +416,55 @@ static void cleanup_service(void* arg) {
     for (;;) { app_loader_collect(); task_sleep_ms(20); }
 }
 
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+static void cruz_touch_service(void* arg) {
+    (void)arg;
+    for (;;) {
+        s3c_touch_poll();
+        task_sleep_ms(10);
+    }
+}
+#endif
+
+#ifdef BOARD_IPHONE3G
+static void battery_service(void* arg) {
+    (void)arg;
+    for (;;) {
+        s5l_battery_refresh();
+        task_sleep_ms(30000);
+    }
+}
+
+static void touch_service(void* arg) {
+    (void)arg;
+    for (;;) {
+        s5l_touch_poll();
+        task_sleep_ms(2);
+    }
+}
+#endif
+
 void desktop_service(void* arg) {
     (void)arg;
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_desktop_stage = 1;
+#endif
     /* The display manager authenticates this task's inherited session user. */
     if (!user_can_logon(user_by_id(current_task->uid))) {
         debug_print("[WM] Refusing unauthenticated session identity\n");
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+        cruz_desktop_stage = 90;
+#endif
         task_exit();
     }
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_desktop_stage = 2;
+#endif
     /* Rebind home paths after authentication; early graphics init runs as root. */
     desktop_init(&kernel_api);
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_desktop_stage = 3;
+#endif
 #ifndef NIXEL_ARM
     if (terminal_launch() < 0) debug_print("[WM] Cannot create initial terminal\n");
 #else
@@ -422,6 +472,9 @@ void desktop_service(void* arg) {
         debug_print("[WM] Cannot create initial terminal\n");
 #endif
     uint8_t desktop_ready = 0;
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_desktop_stage = 4;
+#endif
     for (;;) {
 #if STARTUP_PROFILE == 1
         startup_trace_poll(1);
@@ -524,6 +577,13 @@ void kernel_main(const arch_boot_info_t* boot) {
 #endif
         task_create_nice(cleanup_service, 0, "reaper", 5) < 0 ||
         task_create_nice(usb_service, 0, "usb", 2) < 0 ||
+#ifdef BOARD_IPHONE3G
+        task_create_nice(battery_service, 0, "battery", 3) < 0 ||
+        task_create_nice(touch_service, 0, "touch", 1) < 0 ||
+#endif
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+        task_create_nice(cruz_touch_service, 0, "touch", 1) < 0 ||
+#endif
         display_start_async() < 0 || serial_start_async() < 0) {
 #else
     if (serial_start_async() < 0) {
@@ -531,11 +591,24 @@ void kernel_main(const arch_boot_info_t* boot) {
         debug_print("[INIT] Cannot allocate service tasks\n");
         arch_halt_forever();
     }
-    scheduler_start();
-    debug_print("[INIT] EEVDF scheduler started: 1000 Hz, independent services\n");
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_main_stage = 1;
+#endif
     int login_pid = task_create(nixinit_session_task, 0, "login");
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_login_pid = login_pid;
+    cruz_main_stage = 2;
+#endif
     if (login_pid < 0) __builtin_trap();
+    scheduler_start();
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_main_stage = 3;
+#endif
+    debug_print("[INIT] EEVDF scheduler started: 1000 Hz, independent services\n");
     task_wait(login_pid);
+#if defined(BOARD_SMDK6410_CRUZ_FULL)
+    cruz_main_stage = 4;
+#endif
     for (;;) task_sleep_ms(1000);
 }
 

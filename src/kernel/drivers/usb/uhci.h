@@ -6,6 +6,8 @@
 
 #include "../../types.h"
 #include "../../hal/usb.h"
+#include "../../hal/usb_report.h"
+void uhci_report(usb_text_t* t);
 
 #pragma pack(push, 1)
 

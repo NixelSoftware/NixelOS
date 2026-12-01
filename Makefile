@@ -145,8 +145,8 @@ else ifeq ($(ARCH),arm)
   ifeq ($(BOARD),pc)
     BOARD := virt
   endif
-  ifeq ($(filter $(BOARD),virt iphone3g goyave),)
-    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt, BOARD=iphone3g or BOARD=goyave)
+  ifeq ($(filter $(BOARD),virt iphone3g, smdk6410_cruz, goyave),)
+    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt or BOARD=iphone3g)
   endif
 else
   $(error ARCH=$(ARCH) is not implemented; only i386 and arm build today)
@@ -215,6 +215,7 @@ BOARD_C_PC := \
   src/kernel/drivers/ps2.c src/kernel/drivers/rtc.c \
   src/kernel/drivers/usb/uhci.c src/kernel/drivers/usb/ehci_handoff.c \
   src/kernel/drivers/usb/ehci.c \
+  src/kernel/drivers/usb/uvc.c src/kernel/drivers/usb/uvc_proto.c \
   src/kernel/drivers/nvme.c src/kernel/drivers/ahci.c
 
 ifeq ($(ARCH),i386)
@@ -244,7 +245,7 @@ src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o
 
 STANDARD_APPS := files mines chess calc hexview floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
-                 lspci demo3d irc telnetd taskmgr tunnel ncc designer
+                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera
 APPS := $(STANDARD_APPS) doom syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin fastfetch.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.
@@ -540,6 +541,13 @@ test-audio:
 test-usb-native:
 	sh src/kernel/drivers/usb/tests/run_native_tests.sh
 
+.PHONY: test-uvc
+test-uvc:
+	$(CC) -std=c99 -Wall -Wextra -Werror src/kernel/drivers/usb/tests/uvc_test.c src/kernel/drivers/usb/uvc_proto.c -o /tmp/nixel-test-uvc
+	/tmp/nixel-test-uvc
+
+src/kernel/drivers/usb/uvc.o src/kernel/drivers/usb/uvc_proto.o src/kernel/drivers/usb/ehci.o: src/kernel/drivers/usb/uvc.h src/kernel/drivers/usb/uvc_proto.h src/kernel/drivers/usb/ehci.h
+
 .PHONY: test-usb-handoff
 test-usb-handoff:
 	sh src/kernel/drivers/usb/tests/run_handoff_tests.sh
@@ -778,10 +786,6 @@ ifeq ($(BOARD),iphone3g)
     ARM_BUILD := build/arm-iphone3g
     ARM_BOARD_SRC := src/kernel/board/iphone3g
   endif
-else ifeq ($(BOARD),goyave)
-  ARM_BUILD := build/arm-goyave
-  ARM_BOARD_SRC := src/kernel/board/goyave
-  ARM_CPU_FLAGS := -mcpu=cortex-a7 -march=armv7ve -DNIXEL_KEEP_MMU=1
 else
   ARM_BUILD := build/arm
   ARM_BOARD_SRC := src/kernel/board/$(BOARD)
@@ -804,7 +808,17 @@ else
   ARM_OBJCOPY ?= $(ARM_TOOL_PREFIX)objcopy
 endif
 
-FULL_CFLAGS := $(if $(filter 1,$(FULL)),-DBOARD_IPHONE3G=1,)
+ifeq ($(FULL),1)
+  ifeq ($(BOARD),iphone3g)
+    FULL_CFLAGS := -DBOARD_IPHONE3G=1
+  else ifeq ($(BOARD),smdk6410_cruz)
+    FULL_CFLAGS := -DBOARD_SMDK6410_CRUZ_FULL=1
+  else
+    FULL_CFLAGS :=
+  endif
+else
+  FULL_CFLAGS :=
+endif
 ARM_CFLAGS := $(ARM_CPU_FLAGS) -marm -mfloat-abi=soft -O2 -g \
               -DSTARTUP_TRACE=0 -ffreestanding -fno-pie -fno-common -fno-builtin \
               -Wall -Wextra -nostdlib -Wa,--noexecstack $(FULL_CFLAGS) \
@@ -830,11 +844,6 @@ ifeq ($(BOARD),iphone3g)
                    $(ARM_BOARD_SRC)/s5l_lcd.h $(ARM_BOARD_SRC)/s5l_ramdisk.h \
                    $(ARM_BOARD_SRC)/s5l_power.h
   endif
-else ifeq ($(BOARD),goyave)
-  ARM_HEADERS := $(ARM_BOARD_SRC)/board.h $(ARM_BOARD_SRC)/display.h \
-                 $(ARM_BOARD_SRC)/uart.h $(ARM_BOARD_SRC)/gic.h \
-                 $(ARM_BOARD_SRC)/timer.h $(ARM_BOARD_SRC)/i2c.h \
-                 $(ARM_BOARD_SRC)/touch.h $(ARM_BOARD_SRC)/adi.h $(ARM_GEN_SRC)/types.h
 else
   ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
                  $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
@@ -854,6 +863,7 @@ ARM_CORE_SRC := \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
   src/system/graphics/wm/touchui.c \
+  src/system/graphics/wm/touchkbd.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/session.c src/system/graphics/settings/settings.c \
@@ -875,7 +885,8 @@ endif
 ARM_CORE_OBJS := $(patsubst src/%.c,$(ARM_BUILD)/obj/%.o,$(ARM_CORE_SRC))
 ARM_WM_OBJS := $(filter $(ARM_BUILD)/obj/system/graphics/wm/%,$(ARM_CORE_OBJS))
 $(ARM_WM_OBJS): src/kernel/types.h src/system/graphics/wm/wm.h \
-                src/system/graphics/wm/touchui.h
+                src/system/graphics/wm/touchui.h \
+                src/system/graphics/wm/touchkbd.h
 
 ARM_WOLF_OBJ := $(addprefix $(ARM_BUILD)/wolf/,$(addsuffix .o,sha sha256 hmac hash pwdbased aes))
 ARM_WOLF_CFLAGS := -U__unix__ -U__linux__ -DWOLFSSL_USER_SETTINGS \
@@ -898,7 +909,8 @@ ARM_OBJS := \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o $(ARM_BUILD)/virt_pci.o \
   $(ARM_BUILD)/irq_full.o $(ARM_BUILD)/uart.o $(ARM_BUILD)/s5l_vic.o \
   $(ARM_BUILD)/s5l_timer.o $(ARM_BUILD)/s5l_lcd.o $(ARM_BUILD)/s5l_ramdisk.o \
-  $(ARM_BUILD)/s5l_power.o
+  $(ARM_BUILD)/s5l_power.o $(ARM_BUILD)/s5l_i2c.o $(ARM_BUILD)/s5l_battery.o \
+  $(ARM_BUILD)/s5l_sdio.o $(ARM_BUILD)/wifi_fw.o
   else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/boot.o \
@@ -906,13 +918,6 @@ ARM_OBJS := \
   $(ARM_BUILD)/s5l_irq.o $(ARM_BUILD)/s5l_lcd.o $(ARM_BUILD)/s5l_ramdisk.o \
   $(ARM_BUILD)/s5l_power.o $(ARM_BUILD)/font_8x8.o $(ARM_BUILD)/memory.o
   endif
-else ifeq ($(BOARD),goyave)
-ARM_OBJS := \
-  $(ARM_BUILD)/head.o $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o \
-  $(ARM_BUILD)/boot.o $(ARM_BUILD)/gic.o $(ARM_BUILD)/timer.o \
-  $(ARM_BUILD)/i2c.o $(ARM_BUILD)/touch.o \
-  $(ARM_BUILD)/goyave_display.o $(ARM_BUILD)/uart.o \
-  $(ARM_BUILD)/adi.o $(ARM_BUILD)/font_8x8.o
 else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/task_switch.o \
@@ -941,6 +946,14 @@ arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-goyave.bin
 
 $(ARM_BUILD)/kernel-goyave.bin: $(ARM_KERNEL)
 	$(ARM_OBJCOPY) -O binary $< $@
+else ifeq ($(BOARD),smdk6410_cruz)
+arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-smdk6410_cruz.bin $(ARM_BUILD)/kernel-smdk6410_cruz.uimg
+
+$(ARM_BUILD)/kernel-smdk6410_cruz.bin: $(ARM_KERNEL)
+	$(ARM_OBJCOPY) -O binary $< $@
+
+$(ARM_BUILD)/kernel-smdk6410_cruz.uimg: $(ARM_BUILD)/kernel-smdk6410_cruz.bin tools/mkuimage.py
+	$(PYTHON) tools/mkuimage.py $< $@ --load 0x50008000 --entry 0x50008000 --name "NixelOS smdk6410_cruz"
 else
 arm-kernel: $(ARM_KERNEL)
 endif
@@ -957,13 +970,13 @@ $(ARM_BUILD)/start.o: $(ARCH_DIR)/start.S | $(ARM_BUILD)
 ifeq ($(BOARD),iphone3g)
 $(ARM_BUILD)/vectors.o: $(ARM_BOARD_SRC)/vectors.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
-else ifeq ($(BOARD),goyave)
-$(ARM_BUILD)/vectors.o: $(ARM_BOARD_SRC)/vectors.S | $(ARM_BUILD)
-	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 else
 $(ARM_BUILD)/vectors.o: $(ARCH_DIR)/vectors.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 endif
+
+$(ARM_BUILD)/vectors.o: $(VECTORS_SRC) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 $(ARM_BUILD)/task_switch.o: $(ARCH_DIR)/task_switch.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
@@ -1019,9 +1032,47 @@ $(ARM_BUILD)/touch.o: $(ARM_BOARD_SRC)/touch.c $(ARM_BOARD_SRC)/touch.h $(ARM_BO
 
 $(ARM_BUILD)/adi.o: $(ARM_BOARD_SRC)/adi.c $(ARM_BOARD_SRC)/adi.h $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
-else
+
+$(ARM_BUILD)/s5l_i2c.o: $(ARM_BOARD_SRC)/s5l_i2c.c $(ARM_BOARD_SRC)/s5l_i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_battery.o: $(ARM_BOARD_SRC)/s5l_battery.c $(ARM_BOARD_SRC)/s5l_battery.h $(ARM_BOARD_SRC)/s5l_i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s5l_sdio.o: $(ARM_BOARD_SRC)/s5l_sdio.c $(ARM_BOARD_SRC)/s5l_sdio.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/wifi_fw.o: $(ARM_BOARD_SRC)/wifi_fw.S firmware/sd8686.ucode firmware/sd8686_helper.ucode | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else ifeq ($(BOARD),virt)
 $(ARM_BUILD)/boot.o: $(ARCH_DIR)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+endif
+
+ifeq ($(BOARD),smdk6410_cruz)
+$(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
+
+$(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_vic.o: $(ARM_BOARD_SRC)/s3c_vic.c $(ARM_BOARD_SRC)/s3c_vic.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_timer.o: $(ARM_BOARD_SRC)/s3c_timer.c $(ARM_BOARD_SRC)/s3c_timer.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_irq.o: $(ARM_BOARD_SRC)/s3c_irq.c $(ARM_BOARD_SRC)/s3c_irq.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_lcd.o: $(ARM_BOARD_SRC)/s3c_lcd.c $(ARM_BOARD_SRC)/s3c_lcd.h $(ARM_HEADERS) src/system/graphics/fonts/font_8x8.h | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/rootfs.o: $(ARM_BOARD_SRC)/rootfs.S build/arm-iphone3g-full/root.img | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/s3c_touch.o: $(ARM_BOARD_SRC)/s3c_touch.c $(ARM_BOARD_SRC)/s3c_touch.h $(ARM_BOARD_SRC)/s3c_lcd.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 endif
 
 $(ARM_BUILD)/mmu.o: $(ARCH_DIR)/mmu.c $(ARCH_DIR)/mmu.h | $(ARM_BUILD)
@@ -1207,4 +1258,4 @@ run-arm-gui: $(ARM_BUILD)/kernel-virt.elf
 		-serial file:$(ARM_BUILD)/run-serial.log
 
 clean-arm:
-	$(PYTHON) -c "from pathlib import Path; [p.unlink(missing_ok=True) for p in Path('$(ARM_BUILD)').glob('*')]"
+	$(PYTHON) -c "import shutil; from pathlib import Path; p=Path('$(ARM_BUILD)'); shutil.rmtree(p) if p.exists() else None"

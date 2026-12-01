@@ -286,6 +286,9 @@ int32_t uhci_reset_port(uint8_t port) {
 
 static int enumeration_failed(uint8_t index, const char* stage) {
     usb_port_t* p=&ports[index];
+    if (p->attempts<=2) {
+        usb_note("UHCI failed "); usb_note(stage); usb_note(" port "); usb_note_hex(index,1); usb_note("\n");
+    }
     if (p->attempts<=2 || !(p->attempts&15)) {
         debug_print("[UHCI] Enumeration failed: slot="); debug_hex((uint32_t)(active-controllers)*2+index);
         debug_print(" io="); debug_hex(uhci_io_base);
@@ -401,6 +404,9 @@ static int enumerate_device(uint8_t index) {
         debug_print("[UHCI] HID boot mouse ready on port "); debug_hex(index + 1); debug_print("\n");
         return 0;
     }
+    usb_note("UHCI full/low-speed "); usb_note_hex(p->vendor,4); usb_note(":");
+    usb_note_hex(p->product,4); usb_note(" class "); usb_note_hex(p->device_class,2);
+    usb_note(" iface "); usb_note_hex(last_class,2); usb_note("\n");
     debug_print("[UHCI] Unsupported device (not a supported storage/mouse): slot=");
     debug_hex((uint32_t)(active-controllers)*2+index);
     debug_print(" vid="); debug_hex(p->vendor); debug_print(" pid="); debug_hex(p->product);
@@ -500,6 +506,21 @@ static void poll_controller(void) {
     }
 }
 
+void uhci_report(usb_text_t* t) {
+    MUTEX_GUARD(transfer_mutex);
+    __typeof__(active) previous=active;
+    for (unsigned i=0; i<controller_count; i++) {
+        active=&controllers[i];
+        if (!uhci_ready) continue;
+        for (unsigned port=0; port<2; port++) {
+            if (!(inw(uhci_io_base+UHCI_PORTSC1+port*2)&PORTSC_CCS)) continue;
+            usb_text(t," u"); usb_text_hex(t,i,1); usb_text(t," p"); usb_text_hex(t,port,1);
+            usb_text(t,"=c "); usb_text_hex(t,ports[port].vendor,4);
+            usb_text(t,":"); usb_text_hex(t,ports[port].product,4); usb_text(t,"\n");
+        }
+    }
+    active=previous;
+}
 void uhci_poll(void) {
     MUTEX_GUARD(transfer_mutex);
     for (unsigned i=0; i<controller_count; i++) {

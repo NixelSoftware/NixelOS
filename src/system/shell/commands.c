@@ -602,6 +602,8 @@ void shell_execute_command(const char* command, shell_output_fn output,
                     " ifconfig        Show network configuration\n"
                     " netdev          Show detected network hardware\n"
                     " wifid-status    Show Wi-Fi state and diagnostics\n"
+                    " wifi-probe      Probe the SDIO Wi-Fi card\n"
+                    " wifi-upload     Upload 88W8686 firmware\n"
                     " clear           Clear screen\n");
     } else if (has_prefix(command, "ver") && (!command[3] || command[3] == ' ')) {
         print(OS_VERSION_DESCRIPTION "\n");
@@ -676,6 +678,10 @@ void shell_execute_command(const char* command, shell_output_fn output,
         shell_network_ifconfig(shell_output);
     } else if (has_prefix(command, "wifid-status") && (!command[12] || command[12] == ' ')) {
         shell_wifi_status(shell_output);
+    } else if (has_prefix(command, "wifi-probe") && (!command[10] || command[10] == ' ')) {
+        shell_wifi_probe(shell_output);
+    } else if (has_prefix(command, "wifi-upload") && (!command[11] || command[11] == ' ')) {
+        shell_wifi_upload(shell_output);
     } else if ((has_prefix(command, "netdev") && (!command[6] || command[6] == ' '))) {
         if (!shell_api || !shell_api->network.get_device_info) {
             print("Network API unavailable.\n");

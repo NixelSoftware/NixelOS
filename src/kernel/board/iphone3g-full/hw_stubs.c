@@ -20,6 +20,8 @@
 #include "net/ntp.h"
 #include "net/tcp.h"
 #include "drivers/pci.h"
+#include "drivers/serial.h"
+#include "s5l_sdio.h"
 #include "../../../system/graphics/dialog/crash_dialog.h"
 
 user_crash_info_t last_user_crash;
@@ -59,11 +61,51 @@ void driver_delay_us(uint32_t microseconds) {
 uint32_t pci_device_count(void) { return 0; }
 const pci_device_t* pci_device_at(uint32_t index) { (void)index; return 0; }
 
-void sys_wifi_probe(void) { }
+static s5l_sdio_info_t sdio_info;
+static int sdio_probed;
+static char wifi_status_text[128] = "Wi-Fi: SDIO probe disabled\n";
+
+static char* text_append(char* out, const char* text) {
+    while (*text)
+        *out++ = *text++;
+    return out;
+}
+
+static char* text_hex(char* out, uint32_t value, int digits) {
+    static const char hex[] = "0123456789abcdef";
+    for (int shift = (digits - 1) * 4; shift >= 0; shift -= 4)
+        *out++ = hex[(value >> shift) & 0xFu];
+    return out;
+}
+
+void sys_wifi_probe(void) {
+    if (sdio_probed)
+        return;
+    sdio_probed = 1;
+
+    char* out = wifi_status_text;
+
+    if (s5l_sdio_probe(&sdio_info)) {
+        out = text_append(out, "Wi-Fi: SDIO card not responding\n");
+    } else if (sdio_info.firmware == 0xFEDCu) {
+        out = text_append(out, "Wi-Fi: 88W8686 firmware running, ioport 0x");
+        out = text_hex(out, sdio_info.ioport, 6);
+        out = text_append(out, "\n");
+    } else {
+        out = text_append(out, "Wi-Fi: 88W8686 detected, firmware not loaded (0x");
+        out = text_hex(out, sdio_info.firmware, 4);
+        out = text_append(out, ")\n");
+    }
+
+    *out = '\0';
+    debug_print(wifi_status_text);
+}
+
 void sys_wifi_get_status(wifi_status_t* out) {
     if (out) for (uint32_t i = 0; i < sizeof(*out); i++) ((uint8_t*)out)[i] = 0;
 }
-const char* sys_wifi_status_text(void) { return "No Wi-Fi adapter\n"; }
+
+const char* sys_wifi_status_text(void) { return wifi_status_text; }
 unsigned sys_wifi_network_count(void) { return 0; }
 int sys_wifi_get_network(unsigned index, il_network_t* out) {
     (void)index; (void)out;

@@ -7,6 +7,7 @@
 #include "window_api.h"
 #include "memory_api.h"
 #include "audio_api.h"
+#include "camera_api.h"
 #include "arch_syscall.h"
 
 /* Sensitive calls return this value without performing the operation when
@@ -74,6 +75,10 @@ enum {
     SYS_MEMORY_ALLOC = 58, /* EBX: bytes; returns zero-filled page-aligned pointer or null */
     SYS_MEMORY_FREE = 59, /* EBX: original allocation base; returns 0 or -1 */
     SYS_FS_CHMOD = 60, /* EBX path, ECX mode (0777); owner or root only */
+    SYS_CAMERA_OPEN = 61, /* EBX: writable user_camera_info_t; 0, -1 no camera, -3 busy */
+    SYS_CAMERA_READ = 62, /* EBX: XRGB output, ECX: capacity, EDX: info; 1 new frame, 0 none yet, -1 error */
+    SYS_CAMERA_CLOSE = 63,
+    SYS_USB_REPORT = 64, /* EBX: output text, ECX: capacity (max 8192); returns length */
     SYS_TASK_KILL = 56    /* EBX: PID to kill */
 };
 
@@ -85,6 +90,21 @@ static inline void* sys_memory_alloc(uint32_t bytes) {
 }
 static inline int32_t sys_memory_free(void* allocation) {
     return (int32_t)arch_syscall((uint32_t)(SYS_MEMORY_FREE), (uint32_t)(allocation), 0, 0, 0);
+}
+
+/* The camera belongs to one app at a time and is released when it exits. */
+static inline int32_t sys_camera_open(user_camera_info_t* info) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_CAMERA_OPEN), (uint32_t)(info), 0, 0, 0);
+}
+static inline int32_t sys_camera_read(uint32_t* pixels, uint32_t capacity, user_camera_info_t* info) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_CAMERA_READ), (uint32_t)(pixels), (uint32_t)(capacity), (uint32_t)(info), 0);
+}
+static inline void sys_camera_close(void) {
+    (void)arch_syscall((uint32_t)(SYS_CAMERA_CLOSE), 0, 0, 0, 0);
+}
+
+static inline int32_t sys_usb_report(char* out, uint32_t capacity) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_USB_REPORT), (uint32_t)(out), (uint32_t)(capacity), 0, 0);
 }
 
 static inline int32_t sys_fs_getcwd(char* out, uint32_t capacity) {

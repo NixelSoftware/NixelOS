@@ -550,7 +550,7 @@ static void show_shortcut_window(void) {
     if (shortcut_window.visible) return;
     pending[0] = 0; shortcut_status[0] = 0; chosen_icon = 0; picker_pid = -1;
     shortcut_window = (Window){(SCREEN_WIDTH-480)/2, 160, 480, 218,
-        "Create shortcut", 1, 1, shortcut_draw, shortcut_key, shortcut_mouse};
+        "Create shortcut", 1, 1, shortcut_draw, shortcut_key, shortcut_mouse, 0};
     if (desktop_api->windows.register_window(&shortcut_window) < 0)
         shortcut_window.visible = 0;
 }

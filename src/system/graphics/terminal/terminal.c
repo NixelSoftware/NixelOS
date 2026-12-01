@@ -3,6 +3,9 @@
 #include "../../shell/commands.h"
 #include "../wm/wm.h"
 #include "../wm/theme.h"
+#ifdef BOARD_IPHONE3G
+#include "../wm/touchkbd.h"
+#endif
 #include "../../../kernel/mm.h"
 
 #define TERM_MAX_LINES 128
@@ -217,6 +220,13 @@ static void terminal_draw(Window* win) {
     int32_t box_y = win->y + (win->fullscreen ? 2 : 26);
     int32_t box_w = win->w - border * 2;
     int32_t box_h = win->h - (win->fullscreen ? 4 : 32);
+#ifdef BOARD_IPHONE3G
+    if (win->fullscreen && touchkbd_visible()) {
+        int32_t limit = touchkbd_top() - box_y - 2;
+        if (limit > 24 && limit < box_h)
+            box_h = limit;
+    }
+#endif
 
     terminal_api->graphics.fill_rect(box_x, box_y, box_w, box_h, COLOR_MODERN_BG);
     terminal_api->graphics.fill_rect(box_x - 1, box_y - 1, box_w + 2, 1, COLOR_SURFACE_BORDER);
@@ -411,6 +421,9 @@ int terminal_launch(void) {
         wm_unregister_window(&t->window); t->active = 0; return -1;
     }
     terminal_prompt(t);
+#ifdef BOARD_IPHONE3G
+    touchkbd_show();
+#endif
     wm_invalidate();
     return slot;
 }
@@ -421,12 +434,18 @@ void terminal_close(Window* window) {
     wm_unregister_window(window);
     window->visible = 0;
     shell_close_terminal(t);
+#ifdef BOARD_IPHONE3G
+    touchkbd_hide();
+#endif
 }
 void terminal_release(terminal_t* t) {
     MUTEX_GUARD(kernel_mutex);
     wm_unregister_window(&t->window);
     t->window.visible = 0;
     t->active = 0;
+#ifdef BOARD_IPHONE3G
+    touchkbd_hide();
+#endif
 }
 void terminal_command_done(terminal_t* t) {
     MUTEX_GUARD(kernel_mutex);
