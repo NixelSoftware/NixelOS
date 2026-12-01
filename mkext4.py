@@ -24,7 +24,7 @@ BUNDLED_FILES = [
     "ncc.bin", "designer.bin", "camera.bin", "chess.bin", "calc.bin", "files.bin", "hexview.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
-    "userhello.bin", "sound.bin", "fastfetch.bin", "oobe.bin", "setwall.bin",
+    "userhello.bin", "sound.bin", "oobe.bin", "setwall.bin",
     "pkg.bin", "syndig.bin", "resources/quark.cfg",
     "pkg_arm.bin",
     "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom.bin", "doom1.wad", "doom.wad", "doom2.wad",

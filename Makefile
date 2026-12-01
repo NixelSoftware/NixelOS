@@ -247,7 +247,7 @@ STANDARD_APPS := files mines chess calc hexview floppy_debug ping netdiag http_t
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
                  lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg
 APPS := $(STANDARD_APPS) doom syndig qksrv qkftp glcube glscene
-APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin fastfetch.bin mail.bin sdkhost.bin
+APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.
 APP_RUNTIME := src/system/user/runtime.o
 APP_CRT0 := src/system/user/crt0.o
