@@ -29,7 +29,7 @@
 #define MAX_HEADER      2048u
 #define MAX_INSTALLED   256u
 
-#define PKG_VERSION     "1.0.0"
+#define PKG_VERSION     "1.0.1"
 
 typedef struct {
     char name[33];
@@ -45,6 +45,7 @@ static uint8_t netbuf[MAX_NET];
 static char indexbuf[MAX_INDEX];
 static char dbbuf[MAX_DB];
 static char outbuf[MAX_DB];
+static char argument_copy[256];
 
 static void print_bytes(const char* text, uint32_t length) {
     while (length) {
@@ -935,7 +936,14 @@ static void usage(void) {
 }
 
 void user_main(const char* arguments) {
-    const char* args = arguments ? arguments : "";
+    const char* source = arguments ? arguments : "";
+    uint32_t copied = 0;
+    while (source[copied] && copied + 1u < sizeof(argument_copy)) {
+        argument_copy[copied] = source[copied];
+        copied++;
+    }
+    argument_copy[copied] = 0;
+    const char* args = argument_copy;
     while (*args == ' ') args++;
     if (!*args) { usage(); return; }
 

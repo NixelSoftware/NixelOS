@@ -9,7 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nixpkg
 
 PACKAGES = (
-    ("pkg", "1.0.0", "NixelOS package manager", {
+    ("pkg", "1.0.1", "NixelOS package manager", {
         "x86": ("pkg.bin", "/usr/bin/pkg.bin"),
         "arm": ("pkg_arm.bin", "/usr/bin/pkg_arm.bin"),
     }),
