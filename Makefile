@@ -243,10 +243,11 @@ $(KERNEL_OBJ): $(KERNEL_HEADERS)
 
 src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o src/kernel/syscall.o src/system/services/audio/system_sound.o: .audio-debug-config src/kernel/drivers/serial.h
 
-STANDARD_APPS := files mines chess calc hexview floppy_debug ping netdiag http_test curl \
+STANDARD_APPS := files mines calc floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
                  lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg
-APPS := $(STANDARD_APPS) doom syndig qksrv qkftp glcube glscene
+PACKAGE_APPS := chess hexview
+APPS := $(STANDARD_APPS) syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.
 APP_RUNTIME := src/system/user/runtime.o
@@ -273,7 +274,7 @@ endif
 %.o: %.asm Makefile
 	$(NASM) $(NASMFLAGS) $< -o $@
 
-$(STANDARD_APPS:%=%.bin): %.bin: Makefile $(APP_CRT0) src/apps/%/main.o $(APP_RUNTIME)
+$(STANDARD_APPS:%=%.bin) $(PACKAGE_APPS:%=%.bin): %.bin: Makefile $(APP_CRT0) src/apps/%/main.o $(APP_RUNTIME)
 	$(LD) $(LDFLAGS) -Ttext 0xC00000 -e _start $(filter %.o,$^) -o src/apps/$*/$*.tmp
 	$(OBJCOPY) -O binary --remove-section=.bss --remove-section=.reloc src/apps/$*/$*.tmp $@
 	$(PYTHON) -c "from pathlib import Path; Path('src/apps/$*/$*.tmp').unlink(missing_ok=True)"
@@ -414,8 +415,8 @@ fastfetch.bin: src/include/os_version.h
 	$(MAKE) -C src/apps/fastfetch CC="$(CC)" LD="$(LD)" OBJCOPY="$(OBJCOPY)" NASM="$(NASM)" PYTHON="$(PYTHON)"
 	$(PYTHON) -c "from pathlib import Path; Path('fastfetch.bin').write_bytes(Path('src/apps/fastfetch/fastfetch.bin').read_bytes())"
 
-PACKAGE_BINS := pkg.bin fastfetch.bin curl.bin http_test.bin netdiag.bin ping.bin lspci.bin sysdiag.bin
-PACKAGE_ARM_NAMES := pkg curl http_test netdiag ping lspci sysdiag
+PACKAGE_BINS := pkg.bin fastfetch.bin doom.bin chess.bin hexview.bin
+PACKAGE_ARM_NAMES := pkg
 PACKAGE_ARM_BINS := $(addsuffix _arm.bin,$(PACKAGE_ARM_NAMES))
 PKG_REPO ?= pkg.nixelos.org
 PKG_REPO_BASE ?= /repo
@@ -481,7 +482,7 @@ run-3d: os.img
 	$(QEMU) $(QEMU_ACCEL_FLAGS) -cpu $(QEMU_CPU) -smp 1 -m $(QEMU_MEMORY) $(QEMU_DRIVE) -netdev user,id=net0,net=$(QEMU_DHCP)$(QEMU_FORWARD) -device $(QEMU_NETCARD),netdev=net0 -device virtio-vga-gl -display $(QEMU_DISPLAY_3D) $(QEMU_AUDIO_FLAGS) -device sb16,audiodev=audio0 $(QEMU_OPL_FLAGS) -serial stdio -rtc base=utc $(QEMU_USB) $(QEMU_EXTRA)
 
 clean-build:
-	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
+	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) chess hexview doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
 
 # Everything generated, including ARM outputs. Kept out of clean-build, which
 # also runs after every os.img build.
@@ -601,7 +602,7 @@ src/kernel/login.o src/apps/notepad/notepad.o src/apps/viewer/viewer.o src/apps/
 src/system/graphics/terminal/terminal.o: src/system/graphics/wm/theme.h
 
 # Public ABI headers affect every application, including compatibility wrappers.
-$(KERNEL_C:.c=.o) $(STANDARD_APPS:%=src/apps/%/main.o) $(BROWSER_OBJ) $(SYNDIG_OBJ) $(QUARK_OBJ) $(FTP_OBJ) $(DOOM_OBJ): src/system/user/sys_api.h
+$(KERNEL_C:.c=.o) $(STANDARD_APPS:%=src/apps/%/main.o) $(PACKAGE_APPS:%=src/apps/%/main.o) $(BROWSER_OBJ) $(SYNDIG_OBJ) $(QUARK_OBJ) $(FTP_OBJ) $(DOOM_OBJ): src/system/user/sys_api.h
 src/kernel/syscall.o: src/kernel/syscall_policy.h src/kernel/users.h
 
 .PHONY: test-privileges

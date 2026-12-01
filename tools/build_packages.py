@@ -16,29 +16,14 @@ PACKAGES = (
     ("fastfetch", "1.1.0", "System information tool", {
         "x86": ("fastfetch.bin", "/usr/bin/fastfetch.bin"),
     }),
-    ("curl", "0.1.0", "HTTP client for the command line", {
-        "x86": ("curl.bin", "/usr/bin/curl.bin"),
-        "arm": ("curl_arm.bin", "/usr/bin/curl_arm.bin"),
+    ("doom", "1.9", "Doom shareware port", {
+        "x86": ("doom.bin", "/usr/bin/doom.bin"),
     }),
-    ("http_test", "1.0.0", "Minimal HTTP request tester", {
-        "x86": ("http_test.bin", "/usr/bin/http_test.bin"),
-        "arm": ("http_test_arm.bin", "/usr/bin/http_test_arm.bin"),
+    ("chess", "1.0.0", "Chess game", {
+        "x86": ("chess.bin", "/usr/bin/chess.bin"),
     }),
-    ("netdiag", "1.0.0", "Network diagnostics tool", {
-        "x86": ("netdiag.bin", "/usr/bin/netdiag.bin"),
-        "arm": ("netdiag_arm.bin", "/usr/bin/netdiag_arm.bin"),
-    }),
-    ("ping", "1.0.0", "ICMP echo client", {
-        "x86": ("ping.bin", "/usr/bin/ping.bin"),
-        "arm": ("ping_arm.bin", "/usr/bin/ping_arm.bin"),
-    }),
-    ("lspci", "1.0.0", "List PCI devices", {
-        "x86": ("lspci.bin", "/usr/bin/lspci.bin"),
-        "arm": ("lspci_arm.bin", "/usr/bin/lspci_arm.bin"),
-    }),
-    ("sysdiag", "1.0.0", "System diagnostics", {
-        "x86": ("sysdiag.bin", "/usr/sbin/sysdiag.bin"),
-        "arm": ("sysdiag_arm.bin", "/usr/bin/sysdiag_arm.bin"),
+    ("hexview", "1.0.0", "Hex viewer", {
+        "x86": ("hexview.bin", "/usr/bin/hexview.bin"),
     }),
 )
 

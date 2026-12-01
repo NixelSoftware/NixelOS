@@ -31,3 +31,5 @@ addedfeatures.txt
 
 build/*
 /dist/
+
+.DS_Store
