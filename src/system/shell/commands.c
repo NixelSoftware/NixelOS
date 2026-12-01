@@ -111,14 +111,6 @@ static int resolve_command(const char* name, char path[FS_MAX_PATH]) {
     for (unsigned dir = 0; dir < directory_count; dir++) {
         unsigned prefix = 0;
         while (directories[dir][prefix]) prefix++;
-        for (unsigned ext = 0; ext < 3; ext++) {
-            if (prefix + length + (ext ? 4 : 0) >= sizeof(candidate)) continue;
-            copy_text(candidate, directories[dir], sizeof(candidate));
-            copy_text(candidate + prefix, name, sizeof(candidate) - prefix);
-            copy_text(candidate + prefix + length, extensions[ext],
-                      sizeof(candidate) - prefix - length);
-            if (resolve_path(candidate, path, 0)) return 1;
-        }
 #ifdef NIXEL_ARM
         for (unsigned ext = 0; ext < 2; ext++) {
             unsigned suffix = 8;
@@ -130,6 +122,14 @@ static int resolve_command(const char* name, char path[FS_MAX_PATH]) {
             if (resolve_path(candidate, path, 0)) return 1;
         }
 #endif
+        for (unsigned ext = 0; ext < 3; ext++) {
+            if (prefix + length + (ext ? 4 : 0) >= sizeof(candidate)) continue;
+            copy_text(candidate, directories[dir], sizeof(candidate));
+            copy_text(candidate + prefix, name, sizeof(candidate) - prefix);
+            copy_text(candidate + prefix + length, extensions[ext],
+                      sizeof(candidate) - prefix - length);
+            if (resolve_path(candidate, path, 0)) return 1;
+        }
     }
     return 0;
 }
@@ -575,6 +575,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
     if ((has_prefix(command, "help") && (!command[4] || command[4] == ' '))) {
         print("Commands:\n"
                     " ver             Show OS version and build ID\n"
+                    " pkg <command>   Manage packages (update, list, install, remove)\n"
                     " users / whoami / id   Show accounts or identity\n"
                     " sudo <command>  Run as root (password required)\n"
                     " useradd <name> / passwd <name>  Create account / set password (root)\n"
