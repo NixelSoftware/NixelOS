@@ -26,7 +26,7 @@ BUNDLED_FILES = [
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
     "userhello.bin", "sound.bin", "oobe.bin", "setwall.bin",
     "pkg.bin", "syndig.bin", "resources/quark.cfg",
-    "pkg_arm.bin",
+    "pkg_arm.bin", "resources/coal.bmp",
     "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom1.wad", "doom.wad", "doom2.wad",
     "resources/default_user.bmp", "resources/chess.bmp", "resources/twoballs.bmp",
     "resources/purpleaero.bmp", "resources/nixel.bmp", "resources/opsec.bmp",
