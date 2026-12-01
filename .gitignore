@@ -6,6 +6,7 @@ os
 struct
 *pyc
 *.o
+*.a
 *.tmp
 .audio-debug-config
 

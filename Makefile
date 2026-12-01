@@ -462,8 +462,10 @@ run-3d: os.img
 clean-build:
 	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
 
+# Everything generated, including ARM outputs. Kept out of clean-build, which
+# also runs after every os.img build.
 clean: clean-build
-	$(PYTHON) -c "from pathlib import Path; Path('os.img').unlink(missing_ok=True)"
+	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
 
 src/kernel/net/broadcom/b44.o: src/kernel/net/broadcom/b44.h src/kernel/net/broadcom/b44_regs.h src/kernel/hal/net_types.h
 src/kernel/hal/net.o: src/kernel/net/broadcom/b44.h
