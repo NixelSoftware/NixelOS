@@ -28,7 +28,7 @@ BUNDLED_FILES = [
     "syndig.bin", "resources/quark.cfg",
     "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom.bin", "doom1.wad", "doom.wad", "doom2.wad",
     "resources/default_user.bmp", "resources/chess.bmp", "resources/twoballs.bmp",
-    "resources/purpleaero.bmp", "resources/nixel.bmp",
+    "resources/purpleaero.bmp", "resources/nixel.bmp", "resources/opsec.bmp",
     "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
 ]
 SBIN_FILES = {
