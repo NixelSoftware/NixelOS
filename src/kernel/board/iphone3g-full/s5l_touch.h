@@ -5,5 +5,6 @@
 
 void s5l_touch_init(void);
 void s5l_touch_poll(void);
+void s5l_touch_reset(void);
 
 #endif

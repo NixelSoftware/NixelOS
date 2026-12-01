@@ -589,6 +589,10 @@ probe_boot_disk:
 }
 #endif
 
+int fs_root_mounted(void) {
+    return ready ? 1 : 0;
+}
+
 void fs_init(void) {
 #ifdef NIXEL_ARM
     MUTEX_GUARD(filesystem_mutex);

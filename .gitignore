@@ -25,5 +25,7 @@ struct
 
 docs/arm-port-roadmap.md
 boot_serial.log
+addedfeatures.txt
+.oibc-history
 
 build/*

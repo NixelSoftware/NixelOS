@@ -92,7 +92,7 @@ void startscreen_show(const char* status_text, int percent) {
     draw_spinner(spin_cx, spin_cy, spin_frame);
     display_blit();
 
-#ifdef BOARD_IPHONE3G
+#if defined(BOARD_IPHONE3G) || defined(BOARD_SMDK6410_CRUZ_FULL)
     if (status_text) {
         display_fill_rect(0, SCREEN_HEIGHT - 12, SCREEN_WIDTH, 12, 0x00000000);
         draw_string(4, SCREEN_HEIGHT - 12, status_text, 0x00FFFFFF);

@@ -7,11 +7,15 @@
 #include "../../../kernel/drivers/rtc.h"
 #include "../fonts/font_8x8.h"
 
+#ifdef BOARD_IPHONE3G
+extern int s5l_battery_percent(void);
+#endif
+
 #define TOUCH_MARGIN 12
 #define TOUCH_GAP 8
 #ifdef BOARD_IPHONE3G
-#define TOUCH_STATUS_H 0
-#define TOUCH_GRID_TOP TOUCH_MARGIN
+#define TOUCH_STATUS_H 24
+#define TOUCH_GRID_TOP (TOUCH_STATUS_H + TOUCH_MARGIN)
 #else
 #define TOUCH_STATUS_H 40
 #define TOUCH_GRID_TOP 48
@@ -139,7 +143,53 @@ static void draw_tile(const touch_app_t* app, int x, int y) {
                                     COLOR_TEXT_PRIMARY);
 }
 
-#ifndef BOARD_IPHONE3G
+#ifdef BOARD_IPHONE3G
+static void draw_battery(void) {
+    int percent = s5l_battery_percent();
+    char text[5];
+    int length = 0;
+
+    if (percent < 0) {
+        text[length++] = '-';
+        text[length++] = '-';
+    } else {
+        if (percent >= 100) {
+            text[length++] = '1';
+            text[length++] = '0';
+            text[length++] = '0';
+        } else {
+            text[length++] = (char)('0' + percent / 10);
+            text[length++] = (char)('0' + percent % 10);
+        }
+        text[length++] = '%';
+    }
+    text[length] = 0;
+
+    uint32_t color = 0x00A6DA95;
+    if (percent < 0)
+        color = COLOR_TEXT_MUTED;
+    else if (percent <= 20)
+        color = 0x00ED8796;
+    else if (percent <= 50)
+        color = 0x00EED49F;
+
+    int icon_x = SCREEN_WIDTH - 28;
+    int icon_y = 6;
+
+    touch_api->graphics.fill_rect(icon_x, icon_y, 24, 12, COLOR_TEXT_MUTED);
+    touch_api->graphics.fill_rect(icon_x + 1, icon_y + 1, 22, 10, 0x000F1520);
+    touch_api->graphics.fill_rect(icon_x + 24, icon_y + 3, 2, 6, COLOR_TEXT_MUTED);
+    if (percent >= 0) {
+        int fill = percent * 20 / 100;
+        if (fill < 1)
+            fill = 1;
+        touch_api->graphics.fill_rect(icon_x + 2, icon_y + 2, fill, 8, color);
+    }
+    touch_api->graphics.draw_string(icon_x - 8 - length * 8, icon_y + 2,
+                                    text, color);
+}
+#endif
+
 static void draw_status(void) {
     char time[6];
     rtc_format_time_hm(time);
@@ -147,12 +197,16 @@ static void draw_status(void) {
     touch_api->graphics.fill_rect(0, 0, SCREEN_WIDTH, TOUCH_STATUS_H, 0x000F1520);
     touch_api->graphics.fill_rect(0, TOUCH_STATUS_H - 1, SCREEN_WIDTH, 1,
                                   COLOR_SURFACE_BORDER);
+#ifdef BOARD_IPHONE3G
+    touch_api->graphics.draw_string(12, 8, time, COLOR_TEXT_PRIMARY);
+    draw_battery();
+#else
     touch_api->graphics.draw_string(12, 10, "NixelOS", COLOR_TEXT_PRIMARY);
     touch_api->graphics.draw_string(12, 23, "touch", COLOR_TEXT_MUTED);
     touch_api->graphics.draw_string(SCREEN_WIDTH - 56, 10, time,
                                     COLOR_TEXT_PRIMARY);
-}
 #endif
+}
 
 
 static void draw_pager(void) {
@@ -181,9 +235,7 @@ void touchui_draw(void) {
 
     touch_api->graphics.fill_rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT,
                                   COLOR_MODERN_BG);
-#ifndef BOARD_IPHONE3G
     draw_status();
-#endif
 
     const touch_app_t* apps = pages[touch_page];
     int count = page_counts[touch_page];

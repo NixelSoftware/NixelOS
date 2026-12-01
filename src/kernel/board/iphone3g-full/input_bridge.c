@@ -3,7 +3,6 @@
 #include "drivers/ps2.h"
 
 uint8_t ps2_controller_status(void) {
-    s5l_touch_poll();
     return 0;
 }
 

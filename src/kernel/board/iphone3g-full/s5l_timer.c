@@ -42,8 +42,10 @@ static volatile uint32_t ticks;
 static void timer_set_interval(uint32_t hz) {
     if (hz == 0)
         hz = 1;
+    uint64_t elapsed = (uint64_t)ticks * ns_per_tick;
     rate_hz = hz;
     ns_per_tick = 1000000000u / hz;
+    ticks = (uint32_t)(elapsed / (ns_per_tick ? ns_per_tick : 1u));
     interval = S5L_TIMER_FREQUENCY / hz;
     if (interval == 0)
         interval = 1;
