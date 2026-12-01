@@ -145,8 +145,8 @@ else ifeq ($(ARCH),arm)
   ifeq ($(BOARD),pc)
     BOARD := virt
   endif
-  ifeq ($(filter $(BOARD),virt iphone3g),)
-    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt or BOARD=iphone3g)
+  ifeq ($(filter $(BOARD),virt iphone3g goyave),)
+    $(error BOARD=$(BOARD) is not supported for ARCH=arm; use BOARD=virt, BOARD=iphone3g or BOARD=goyave)
   endif
 else
   $(error ARCH=$(ARCH) is not implemented; only i386 and arm build today)
@@ -778,6 +778,10 @@ ifeq ($(BOARD),iphone3g)
     ARM_BUILD := build/arm-iphone3g
     ARM_BOARD_SRC := src/kernel/board/iphone3g
   endif
+else ifeq ($(BOARD),goyave)
+  ARM_BUILD := build/arm-goyave
+  ARM_BOARD_SRC := src/kernel/board/goyave
+  ARM_CPU_FLAGS := -mcpu=cortex-a7 -march=armv7ve -DNIXEL_KEEP_MMU=1
 else
   ARM_BUILD := build/arm
   ARM_BOARD_SRC := src/kernel/board/$(BOARD)
@@ -826,6 +830,11 @@ ifeq ($(BOARD),iphone3g)
                    $(ARM_BOARD_SRC)/s5l_lcd.h $(ARM_BOARD_SRC)/s5l_ramdisk.h \
                    $(ARM_BOARD_SRC)/s5l_power.h
   endif
+else ifeq ($(BOARD),goyave)
+  ARM_HEADERS := $(ARM_BOARD_SRC)/board.h $(ARM_BOARD_SRC)/display.h \
+                 $(ARM_BOARD_SRC)/uart.h $(ARM_BOARD_SRC)/gic.h \
+                 $(ARM_BOARD_SRC)/timer.h $(ARM_BOARD_SRC)/i2c.h \
+                 $(ARM_BOARD_SRC)/touch.h $(ARM_BOARD_SRC)/adi.h $(ARM_GEN_SRC)/types.h
 else
   ARM_HEADERS := $(ARCH_DIR)/mmu.h $(ARCH_DIR)/gic.h $(ARCH_DIR)/timer.h \
                  $(ARCH_DIR)/arch_context.h $(ARM_GEN_SRC)/task.h $(ARM_GEN_SRC)/scheduler.h \
@@ -897,6 +906,13 @@ ARM_OBJS := \
   $(ARM_BUILD)/s5l_irq.o $(ARM_BUILD)/s5l_lcd.o $(ARM_BUILD)/s5l_ramdisk.o \
   $(ARM_BUILD)/s5l_power.o $(ARM_BUILD)/font_8x8.o $(ARM_BUILD)/memory.o
   endif
+else ifeq ($(BOARD),goyave)
+ARM_OBJS := \
+  $(ARM_BUILD)/head.o $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o \
+  $(ARM_BUILD)/boot.o $(ARM_BUILD)/gic.o $(ARM_BUILD)/timer.o \
+  $(ARM_BUILD)/i2c.o $(ARM_BUILD)/touch.o \
+  $(ARM_BUILD)/goyave_display.o $(ARM_BUILD)/uart.o \
+  $(ARM_BUILD)/adi.o $(ARM_BUILD)/font_8x8.o
 else
 ARM_OBJS := \
   $(ARM_BUILD)/start.o $(ARM_BUILD)/vectors.o $(ARM_BUILD)/task_switch.o \
@@ -913,16 +929,24 @@ ARM_OBJS := \
   $(ARM_BUILD)/debug.o $(ARM_BUILD)/fs_stubs.o $(ARM_BUILD)/virt_pci.o
 endif
 
-.PHONY: arm-kernel run-arm run-arm-gui clean-arm
+.PHONY: arm-kernel run-arm run-arm-gui clean-arm goyave-bootimg
 
 ifeq ($(BOARD),iphone3g)
 arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-iphone3g.bin
 
 $(ARM_BUILD)/kernel-iphone3g.bin: $(ARM_KERNEL)
 	$(ARM_OBJCOPY) -O binary $< $@
+else ifeq ($(BOARD),goyave)
+arm-kernel: $(ARM_KERNEL) $(ARM_BUILD)/kernel-goyave.bin
+
+$(ARM_BUILD)/kernel-goyave.bin: $(ARM_KERNEL)
+	$(ARM_OBJCOPY) -O binary $< $@
 else
 arm-kernel: $(ARM_KERNEL)
 endif
+
+goyave-bootimg: $(ARM_BUILD)/kernel-goyave.bin
+	$(PYTHON) tools/goyave_boot.py firmware/goyave/KERNEL.img $(ARM_BUILD)/kernel-goyave.bin $(ARM_BUILD)/KERNEL-nixel.img
 
 $(ARM_BUILD):
 	$(PYTHON) -c "from pathlib import Path; Path('$@').mkdir(parents=True, exist_ok=True)"
@@ -931,6 +955,9 @@ $(ARM_BUILD)/start.o: $(ARCH_DIR)/start.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 ifeq ($(BOARD),iphone3g)
+$(ARM_BUILD)/vectors.o: $(ARM_BOARD_SRC)/vectors.S | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else ifeq ($(BOARD),goyave)
 $(ARM_BUILD)/vectors.o: $(ARM_BOARD_SRC)/vectors.S | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 else
@@ -965,6 +992,33 @@ $(ARM_BUILD)/s5l_ramdisk.o: $(ARM_BOARD_SRC)/s5l_ramdisk.c $(ARM_BOARD_SRC)/s5l_
 
 $(ARM_BUILD)/s5l_power.o: $(ARM_BOARD_SRC)/s5l_power.c $(ARM_BOARD_SRC)/s5l_power.h $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+else ifeq ($(BOARD),goyave)
+$(ARM_BUILD)/head.o: $(ARM_BOARD_SRC)/head.S | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/boot.o: $(ARM_BOARD_SRC)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/uart.o: $(ARM_BOARD_SRC)/uart.c $(ARM_BOARD_SRC)/uart.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/goyave_display.o: $(ARM_BOARD_SRC)/display.c $(ARM_BOARD_SRC)/display.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/gic.o: $(ARM_BOARD_SRC)/gic.c $(ARM_BOARD_SRC)/gic.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/timer.o: $(ARM_BOARD_SRC)/timer.c $(ARM_BOARD_SRC)/timer.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/i2c.o: $(ARM_BOARD_SRC)/i2c.c $(ARM_BOARD_SRC)/i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/touch.o: $(ARM_BOARD_SRC)/touch.c $(ARM_BOARD_SRC)/touch.h $(ARM_BOARD_SRC)/i2c.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+
+$(ARM_BUILD)/adi.o: $(ARM_BOARD_SRC)/adi.c $(ARM_BOARD_SRC)/adi.h $(ARM_HEADERS) | $(ARM_BUILD)
+	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 else
 $(ARM_BUILD)/boot.o: $(ARCH_DIR)/boot.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
@@ -973,11 +1027,13 @@ endif
 $(ARM_BUILD)/mmu.o: $(ARCH_DIR)/mmu.c $(ARCH_DIR)/mmu.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
+ifneq ($(BOARD),goyave)
 $(ARM_BUILD)/gic.o: $(ARCH_DIR)/gic.c $(ARCH_DIR)/gic.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
 
 $(ARM_BUILD)/timer.o: $(ARCH_DIR)/timer.c $(ARCH_DIR)/timer.h | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -c $< -o $@
+endif
 
 $(ARM_BUILD)/irq.o: $(ARCH_DIR)/irq.c $(ARM_HEADERS) | $(ARM_BUILD)
 	$(ARM_CC) $(ARM_CFLAGS) -DNIXEL_KERNEL=1 -c $< -o $@
