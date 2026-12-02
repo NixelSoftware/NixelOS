@@ -1,6 +1,5 @@
 #include "session.h"
 
-#include "../../apps/notepad/notepad.h"
 #include "../../apps/viewer/viewer.h"
 #include "../shell/commands.h"
 #include "terminal/terminal.h"
@@ -20,9 +19,6 @@ void system_graphics_initialize(os_api_t* api, system_redraw_fn request_redraw) 
     debug_print("[APPS] terminal init...\n");
     terminal_init(api);
     debug_print("[APPS] terminal init done\n");
-    debug_print("[APPS] notepad init...\n");
-    notepad_init();
-    debug_print("[APPS] notepad init done\n");
     debug_print("[APPS] viewer init...\n");
     viewer_init();
     debug_print("[APPS] viewer init done\n");

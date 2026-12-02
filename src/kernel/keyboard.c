@@ -73,6 +73,14 @@ uint8_t kbd_get_caps_lock(void) {
     return caps_lock;
 }
 
+uint8_t kbd_shift_held(void) {
+    return shift_held;
+}
+
+uint8_t kbd_modifiers(void) {
+    return (uint8_t)((shift_held ? 1u : 0u) | (control_held ? 2u : 0u));
+}
+
 char kbd_scancode_to_ascii(uint8_t scancode) {
     if (scancode == 0xE0) {
         extended_scancode = 1;
@@ -87,6 +95,8 @@ char kbd_scancode_to_ascii(uint8_t scancode) {
         return 0;
     }
     if (control_held && scancode == 0x2E) return 3; /* Ctrl+C / ETX */
+    if (control_held && scancode == 0x2F) return 22;
+    if (control_held && scancode == 0x2D) return 24;
     
     if (scancode == 0x2A || scancode == 0x36) { 
         shift_held = 1;

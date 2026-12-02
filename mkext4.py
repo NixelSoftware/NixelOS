@@ -22,7 +22,7 @@ from tools.ext4_builder import BLOCKS_PER_GROUP, build_ext4, required_blocks
 TOTAL_SIZE_MB = 50
 TOTAL_SECTORS = TOTAL_SIZE_MB * 1024 * 1024 // SECTOR_SIZE
 BUNDLED_FILES = [
-    "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "mines.bin",
+    "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "notepad.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
     "userhello.bin", "sound.bin", "oobe.bin", "setwall.bin",
@@ -31,7 +31,7 @@ BUNDLED_FILES = [
     "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom1.wad", "doom.wad", "doom2.wad",
     "resources/default_user.bmp", "resources/chess.bmp", "resources/twoballs.bmp",
     "resources/purpleaero.bmp", "resources/nixel.bmp", "resources/opsec.bmp",
-    "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
+    "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "notepad_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
 ]
 SBIN_FILES = {
     "shutdown.bin", "reboot.bin", "floppy_debug.bin", "sysdiag.bin",

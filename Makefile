@@ -169,12 +169,12 @@ KERNEL_CORE_C := \
   src/kernel/net/tcp.c src/kernel/net/udp.c src/kernel/net/icmp.c \
   src/kernel/net/ntp.c src/kernel/net/dhcp.c src/kernel/net/dns.c src/kernel/fs.c \
   src/system/graphics/wm/cursor.c src/kernel/drivers/display/font.c \
-  src/kernel/keyboard.c src/system/graphics/fonts/univers85ebo_16.c \
+  src/kernel/keyboard.c src/kernel/clipboard.c src/kernel/file_open.c src/system/graphics/fonts/univers85ebo_16.c \
   src/system/graphics/fonts/font_8x8.c \
   src/system/graphics/wm/desktop.c src/kernel/task.c src/kernel/scheduler.c \
   src/kernel/sched_policy.c src/kernel/sched_wide.c src/kernel/mutex.c \
   src/system/graphics/dialog/dialog.c src/system/graphics/dialog/shutdown.c \
-  src/apps/notepad/notepad.c src/apps/viewer/viewer.c src/system/graphics/terminal/terminal.c \
+  src/apps/viewer/viewer.c src/system/graphics/terminal/terminal.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/icons/network.h \
   src/kernel/hal/audio.c src/system/icons/sound.h src/system/graphics/wm/start.c \
   src/kernel/hal/usb.c src/kernel/drivers/usb/mass_storage.c \
@@ -243,7 +243,7 @@ $(KERNEL_OBJ): $(KERNEL_HEADERS)
 
 src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o src/kernel/syscall.o src/system/services/audio/system_sound.o: .audio-debug-config src/kernel/drivers/serial.h
 
-STANDARD_APPS := files mines calc floppy_debug ping netdiag http_test curl \
+STANDARD_APPS := files mines calc notepad floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
                  lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg
 PACKAGE_APPS := chess hexview
@@ -597,7 +597,7 @@ test-ext4:
 	$(PYTHON) tools/tests/test_ext4.py
 
 # Shared native UI palette dependencies.
-src/kernel/login.o src/apps/notepad/notepad.o src/apps/viewer/viewer.o src/apps/calc/main.o src/apps/mines/main.o src/apps/hexview/main.o src/apps/files/main.o src/apps/floppy_debug/main.o src/system/graphics/dialog/shutdown.o src/apps/sound/main.o src/apps/chess/main.o src/apps/irc/main.o src/apps/oobe/main.o src/apps/sysdiag/main.o src/apps/nixplorer/browser/main.o: src/system/graphics/wm/theme.h
+src/kernel/login.o src/apps/notepad/main.o src/apps/viewer/viewer.o src/apps/calc/main.o src/apps/mines/main.o src/apps/hexview/main.o src/apps/files/main.o src/apps/floppy_debug/main.o src/system/graphics/dialog/shutdown.o src/apps/sound/main.o src/apps/chess/main.o src/apps/irc/main.o src/apps/oobe/main.o src/apps/sysdiag/main.o src/apps/nixplorer/browser/main.o: src/system/graphics/wm/theme.h
 
 src/system/graphics/terminal/terminal.o: src/system/graphics/wm/theme.h
 
@@ -898,10 +898,10 @@ ARM_CORE_SRC := \
   src/system/graphics/dialog/crash_dialog.c \
   src/system/init/splash/startscreen.c src/system/init/splash/logo_data.c \
   src/system/services/input/input.c src/system/loader/app_loader.c \
-  src/kernel/drivers/display/font.c src/kernel/keyboard.c \
+  src/kernel/drivers/display/font.c src/kernel/keyboard.c src/kernel/clipboard.c src/kernel/file_open.c \
   src/kernel/hal/audio.c src/kernel/drivers/es1370.c \
   src/system/services/audio/mixer.c src/system/services/audio/system_sound.c \
-  src/apps/notepad/notepad.c src/apps/viewer/viewer.c
+  src/apps/viewer/viewer.c
 
 ifeq ($(FULL),1)
 ARM_CORE_SRC := $(filter-out src/kernel/drivers/es1370.c,$(ARM_CORE_SRC))
@@ -1224,7 +1224,7 @@ $(ARM_BUILD)/font_8x8.o: src/system/graphics/fonts/font_8x8.c src/system/graphic
 $(ARM_KERNEL): $(ARM_OBJS) $(ARM_LDSCRIPT) Makefile
 	$(ARM_CC) $(ARM_CFLAGS) -T $(ARM_LDSCRIPT) $(ARM_OBJS) -o $@ -Wl,--build-id=none -lgcc
 
-ARM_APP_NAMES := sound userhello memtest crashtest files calc mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc pkg
+ARM_APP_NAMES := sound userhello memtest crashtest files calc notepad mines hexview taskmgr sysdiag chess oobe setwall ping netdiag http_test curl irc telnetd tunnel lspci demo3d crash_debug shutdown reboot ncc pkg
 ARM_APP_BINS := $(addsuffix _arm.bin,$(ARM_APP_NAMES))
 
 .PHONY: arm-apps

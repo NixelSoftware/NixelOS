@@ -26,5 +26,6 @@
 #define COLOR_TASKBAR_ITEM_ACT   0x00363A4F  /* Active/focused task pill */
 #define COLOR_TASKBAR_BORDER     0x00313244  /* 1px top divider */
 #define COLOR_ACCENT             0x008AADF4  /* Soft Blue highlight */
+#define COLOR_SELECTION          0x003A4A6B
 
 #endif
