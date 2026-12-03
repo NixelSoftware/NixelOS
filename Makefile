@@ -246,7 +246,7 @@ src/kernel/hal/audio.o src/kernel/drivers/hda.o src/kernel/drivers/sb16_driver.o
 
 STANDARD_APPS := files mines calc notepad floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
-                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg
+                 lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg panictest
 PACKAGE_APPS := chess hexview
 APPS := $(STANDARD_APPS) syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin mail.bin sdkhost.bin

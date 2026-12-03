@@ -87,7 +87,8 @@ enum {
     SYS_FILE_OPEN_INFO = 69,
     SYS_FILE_OPEN_RESULT = 70,
     SYS_FILE_OPEN_POLL = 71,
-    SYS_FILE_OPEN_CANCEL = 72
+    SYS_FILE_OPEN_CANCEL = 72,
+    SYS_PANIC_TEST = 73 /* UID 0, testing only: EBX mode 0 null #PF, 1 #DE, 2 #UD, 3 emergency_panic */
 };
 
 #define USER_KEY_SHIFT 1u
@@ -299,6 +300,10 @@ static inline void sys_exit(uint32_t status) {
 
 static inline int32_t sys_shutdown(void) {
     return (int32_t)arch_syscall((uint32_t)((uint32_t)SYS_SHUTDOWN), 0, 0, 0, 0);
+}
+
+static inline int32_t sys_panic_test(uint32_t mode) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_PANIC_TEST), mode, 0, 0, 0);
 }
 
 static inline int32_t sys_reboot(void) {

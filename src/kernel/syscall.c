@@ -14,6 +14,7 @@
 #include "drivers/pci.h"
 #include "drivers/floppy.h"
 #include "drivers/rtc.h"
+#include "emergency.h"
 #include "clipboard.h"
 #include "keyboard.h"
 #include "file_open.h"
@@ -991,6 +992,16 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
             return;
         case SYS_SHUTDOWN:
             power_shutdown();
+            sc->result = (uint32_t)-1;
+            return;
+        case SYS_PANIC_TEST:
+            /* Testing aid (root only): faults in kernel mode on purpose to exercise the panic screen. */
+            switch (sc->arg[0]) {
+                case 0: *(volatile uint32_t*)0 = 0xDEAD; break;
+                case 1: { volatile uint32_t zero = 0; sc->result = 1u / zero; break; }
+                case 2: __asm__ volatile ("ud2"); break;
+                case 3: emergency_panic("PANIC TEST", "Requested via SYS_PANIC_TEST"); break;
+            }
             sc->result = (uint32_t)-1;
             return;
         case SYS_REBOOT:

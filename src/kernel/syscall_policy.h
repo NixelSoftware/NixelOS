@@ -14,6 +14,7 @@ static inline int syscall_allowed(uint16_t uid, uint32_t call, uint32_t argument
         case SYS_FLOPPY_READ:
         case SYS_FLOPPY_TEST_WRITE:
         case SYS_SERIAL_LOG_READ:
+        case SYS_PANIC_TEST:
             return uid == USER_ROOT;
         case SYS_TCP_LISTEN:
             return uid == USER_ROOT || argument == 0 || argument >= 1024;

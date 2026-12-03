@@ -33,7 +33,7 @@ BUNDLED_FILES = [
     "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
 ]
 SBIN_FILES = {
-    "shutdown.bin", "reboot.bin", "floppy_debug.bin", "sysdiag.bin",
+    "shutdown.bin", "reboot.bin", "panictest.bin", "floppy_debug.bin", "sysdiag.bin",
     "qksrv.bin", "qkftp.bin", "telnetd.bin",
 }
 
