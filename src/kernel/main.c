@@ -55,7 +55,6 @@ volatile int32_t cruz_login_pid = -1;
 #include "../system/shell/commands.h"
 #include "../system/init/nixinit.h"
 #include "../system/graphics/wm/wm.h"
-#include "../apps/notepad/notepad.h"
 #include "../apps/viewer/viewer.h"
 #include "../system/graphics/terminal/terminal.h"
 #include "../system/services/input/input.h"

@@ -155,17 +155,9 @@ def _superblock(total_blocks, free_blocks, free_inodes, now, uuid, label):
     return bytes(sb)
 
 
-def build_ext4(root, metadata, destination, sectors, label="NIXELOS"):
-    """Create an ext4 partition image of ``sectors`` 512-byte sectors.
-
-    ``metadata`` maps each path below ``root`` (POSIX separators) to
-    ``(uid, mode)`` where mode includes the file-type bits.
-    """
+def _layout(root, metadata):
+    """Assign inodes and blocks, returning (nodes, directories, files, used_inodes, next_block)."""
     root = Path(root)
-    total_blocks = sectors * 512 // BLOCK_SIZE
-    if total_blocks < FIRST_DATA_BLOCK + 2 or total_blocks > BLOCKS_PER_GROUP:
-        raise ValueError(f"Unsupported ext4 partition size: {total_blocks} blocks")
-
     root_node = _Node("", "", True, 0o040755, 0)
     nodes = {"": root_node}
     for path in sorted(root.rglob("*")):
@@ -221,6 +213,26 @@ def build_ext4(root, metadata, destination, sectors, label="NIXELOS"):
             raise ValueError(f"{node.rel} is too large for a single extent")
         node.start = next_block if node.blocks else 0
         next_block += node.blocks
+    return nodes, directories, files, used_inodes, next_block
+
+
+def required_blocks(root, metadata):
+    """Return the number of 4 KiB blocks needed to store ``root`` and its metadata."""
+    return _layout(root, metadata)[4]
+
+
+def build_ext4(root, metadata, destination, sectors, label="NIXELOS"):
+    """Create an ext4 partition image of ``sectors`` 512-byte sectors.
+
+    ``metadata`` maps each path below ``root`` (POSIX separators) to
+    ``(uid, mode)`` where mode includes the file-type bits.
+    """
+    root = Path(root)
+    total_blocks = sectors * 512 // BLOCK_SIZE
+    if total_blocks < FIRST_DATA_BLOCK + 2 or total_blocks > BLOCKS_PER_GROUP:
+        raise ValueError(f"Unsupported ext4 partition size: {total_blocks} blocks")
+
+    nodes, directories, files, used_inodes, next_block = _layout(root, metadata)
     if next_block > total_blocks:
         raise ValueError(f"Filesystem contents need {next_block} blocks, "
                          f"partition has {total_blocks}")

@@ -7,6 +7,7 @@
 #include "../wm/touchkbd.h"
 #endif
 #include "../../../kernel/mm.h"
+#include "../../../kernel/clipboard.h"
 
 #define TERM_MAX_LINES 128
 #define TERM_MAX_COLS 256
@@ -314,6 +315,18 @@ static void terminal_shell_clear(void) {
     wm_invalidate_window(&t->window);
 }
 
+static int terminal_insert_input(terminal_t* t, char c) {
+    if (t->term_input_length >= (int)sizeof(t->term_input) - 1 ||
+        t->term_cursor_col >= TERM_MAX_COLS) return 0;
+    t->term_input[t->term_input_length++] = c;
+    t->term_input[t->term_input_length] = 0;
+    t->term_fg[t->term_cursor_row][t->term_cursor_col] = 7;
+    t->term_bg[t->term_cursor_row][t->term_cursor_col] = 0;
+    t->term_lines[t->term_cursor_row][t->term_cursor_col++] = c;
+    t->term_lines[t->term_cursor_row][t->term_cursor_col] = 0;
+    return 1;
+}
+
 static void terminal_handle_key(Window* win, char c) {
     terminal_t* t = terminal_for_window(win);
     if (!t) return;
@@ -354,6 +367,19 @@ static void terminal_handle_key(Window* win, char c) {
         return;
     }
     if (!t->term_editing) return;
+    if ((uint8_t)c == 22) {
+        char pasted[TERM_MAX_COLS + 1];
+        uint32_t total = clipboard_get(pasted, TERM_MAX_COLS);
+        uint32_t n = total < TERM_MAX_COLS ? total : TERM_MAX_COLS;
+        pasted[n] = '\0';
+        for (uint32_t i = 0; i < n; i++) {
+            char ch = pasted[i];
+            if (ch < ' ' || ch > '~') continue;
+            if (!terminal_insert_input(t, ch)) break;
+        }
+        wm_invalidate_window(win);
+        return;
+    }
     if (c == '\b') {
         if (t->term_input_length) {
             t->term_input[--t->term_input_length] = 0;
@@ -371,13 +397,8 @@ static void terminal_handle_key(Window* win, char c) {
             terminal_append_output(t, "Command queue is full.\n");
             terminal_prompt(t);
         }
-    } else if (c >= ' ' && c <= '~' && t->term_cursor_col < TERM_MAX_COLS && t->term_input_length < sizeof(t->term_input) - 1) {
-        t->term_input[t->term_input_length++] = c;
-        t->term_input[t->term_input_length] = 0;
-        t->term_fg[t->term_cursor_row][t->term_cursor_col] = 7;
-        t->term_bg[t->term_cursor_row][t->term_cursor_col] = 0;
-        t->term_lines[t->term_cursor_row][t->term_cursor_col++] = c;
-        t->term_lines[t->term_cursor_row][t->term_cursor_col] = 0;
+    } else if (c >= ' ' && c <= '~') {
+        (void)terminal_insert_input(t, c);
     }
 }
 

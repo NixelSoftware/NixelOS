@@ -18,7 +18,6 @@
 #include "../../../kernel/drivers/rtc.h"
 #include "../../../kernel/drivers/serial.h"
 #include "../terminal/terminal.h"
-#include "../../../apps/notepad/notepad.h"
 #include "../../shell/commands.h"
 #include "../../icons/network.h"
 #include "../../icons/sound.h"
@@ -43,6 +42,7 @@ volatile uint32_t wm_poll_count;
 static int32_t mouse_x = 400;
 static int32_t mouse_y = 300;
 static Window* dragging_window;
+static Window* content_drag_window;
 static Window* resizing_terminal;
 static Window* resizing_user;
 static uint32_t dragging_directory;
@@ -946,6 +946,7 @@ int32_t wm_user_window_create(const user_window_desc_t* description,
     slot->window.draw_content = 0;
     slot->window.handle_key = 0;
     slot->window.handle_mouse = 0;
+    slot->window.handle_mouse_move = 0;
     uint32_t surface_bytes = (uint32_t)slot->window.w *
                              (uint32_t)slot->window.h * sizeof(uint32_t);
     uint32_t page_count = (surface_bytes + PAGE_SIZE - 1u) / PAGE_SIZE;
@@ -1408,6 +1409,12 @@ static int pointer_in_active_app(void) {
              mouse_y >= w->y + w->h - 14);
 }
 
+static int window_index_of(Window* window) {
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (windows[i] == window) return i;
+    return -1;
+}
+
 static void handle_mouse_event(const os_input_event_t* event) {
     int32_t dx, dy;
     if (event->type == OS_INPUT_MOUSE_ABS) {
@@ -1569,8 +1576,42 @@ static void handle_mouse_event(const os_input_event_t* event) {
         resizing_user = 0;
         dragging_window = 0;
         dragging_directory = 0;
+        content_drag_window = 0;
         previous_left_button = left;
         return;
+    }
+
+    if (!click_down && content_drag_window) {
+        int index = window_index_of(content_drag_window);
+        Window* window = index >= 0 ? windows[index] : 0;
+        if (!window || !window->visible) {
+            content_drag_window = 0;
+        } else {
+            int32_t local_x = mouse_x - window->x;
+            int32_t local_y = mouse_y - window->y;
+            if (local_x < 0) local_x = 0;
+            if (local_y < 0) local_y = 0;
+            if (local_x >= window->w) local_x = window->w - 1;
+            if (local_y >= window->h) local_y = window->h - 1;
+            user_window_slot_t* slot = user_slot_for_window(window);
+            if (slot) {
+                user_window_event_t queued = {0};
+                queued.type = USER_WINDOW_EVENT_MOUSE_MOVE;
+                queued.x = local_x;
+                queued.y = local_y;
+                queued.buttons = left;
+                user_window_enqueue(slot, &queued);
+            } else if (window->handle_mouse_move) {
+                uint32_t previous = window_context_enter(index);
+                font_text_scope_t scope = font_text_scope_begin(window_text_bounds(window));
+                window->handle_mouse_move(window, local_x, local_y, left);
+                font_text_scope_end(scope);
+                window_context_leave(previous);
+                request_redraw();
+            } else {
+                content_drag_window = 0;
+            }
+        }
     }
 
     if (click_down) {
@@ -1669,10 +1710,6 @@ static void handle_mouse_event(const os_input_event_t* event) {
                         window_context_leave(previous);
                         request_redraw(); handled = 1; break;
                     }
-                    if (notepad_close(window)) {
-                        window_context_leave(previous);
-                        request_redraw(); handled = 1; break;
-                    }
                     uint32_t owner_directory = window_directories[i];
                     if (owner_directory) {
                         user_window_slot_t* user_slot = user_slot_for_window(window);
@@ -1725,11 +1762,13 @@ static void handle_mouse_event(const os_input_event_t* event) {
                         queued.y = mouse_y - window->y;
                         queued.buttons = left;
                         user_window_enqueue(user_slot, &queued);
+                        content_drag_window = window;
                     } else if (window->handle_mouse) {
                         font_text_scope_t scope = font_text_scope_begin(window_text_bounds(window));
                         window->handle_mouse(window, mouse_x - window->x,
                                              mouse_y - window->y, left);
                         font_text_scope_end(scope);
+                        content_drag_window = window->handle_mouse_move ? window : 0;
                     }
                     window_context_leave(previous);
                     break;
@@ -1763,7 +1802,8 @@ static void handle_key_event(const os_input_event_t* event) {
         wm_api->input.translate_scancode(scancode) : 0;
     char key = (scancode == 0x3C || scancode == 0x3D || scancode == 0x48 ||
                 scancode == 0x50 || scancode == 0x47 || scancode == 0x4F ||
-                scancode == 0x49 || scancode == 0x51 || scancode == 0x3F || scancode == 0x01) ? (char)scancode : translated;
+                scancode == 0x49 || scancode == 0x51 || scancode == 0x53 ||
+                scancode == 0x3F || scancode == 0x01) ? (char)scancode : translated;
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         Window* w = windows[i];
         if (!w) continue;
@@ -1852,7 +1892,6 @@ static void mobile_home(void) {
         uint32_t previous = window_context_enter(i);
         if (terminal_for_window(window)) {
             terminal_close(window);
-        } else if (notepad_close(window)) {
         } else {
             user_window_slot_t* slot = user_slot_for_window(window);
             if (slot) {
@@ -1871,6 +1910,7 @@ static void mobile_home(void) {
 
 static void handle_display_resize(void) {    if (!display_take_resize()) return;
     dragging_window = 0;
+    content_drag_window = 0;
     resizing_terminal = 0;
     resizing_user = 0;
     drag_cache.valid = 0;

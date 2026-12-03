@@ -48,6 +48,23 @@ static int equal(const char* a, const char* b) {
 static shell_session_t* active_session(void) {
     return current_task ? session_for(current_task->terminal) : 0;
 }
+/* Recursively delete a directory tree (the root itself is emptied, not removed). */
+static int rm_tree(const char* dir, int depth) {
+    char names[FS_MAX_FILES][FS_MAX_FILENAME]; uint8_t types[FS_MAX_FILES];
+    int count = fs_list_dir_types(dir, names, types), ok = 1;
+    unsigned base = 0; while (dir[base]) base++;
+    for (int i = 0; i < count; i++) {
+        char child[FS_MAX_PATH]; unsigned n = base, j = 0;
+        if (n + 1 + FS_MAX_FILENAME >= FS_MAX_PATH) { ok = 0; continue; }
+        for (unsigned k = 0; k < n; k++) child[k] = dir[k];
+        if (n && child[n - 1] != '/') child[n++] = '/';
+        while (names[i][j]) child[n++] = names[i][j++];
+        child[n] = 0;
+        if (types[i] & FS_ATTR_DIRECTORY) { if (!rm_tree(child, depth + 1)) ok = 0; }
+        else if (!fs_delete_file(child)) ok = 0;
+    }
+    return ok && (equal(dir, "/") || fs_rmdir(dir));
+}
 /* Resolve relative paths and dot segments, requiring exact directory-entry
  * spelling. Applications inherit this shell task's working directory. */
 static int resolve_path(const char* input, char out[FS_MAX_PATH], int create) {
@@ -595,7 +612,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
                     " mount [dev dir] List mounts or mount ext4 (root)\n"
                     " unmount <dir>   Unmount a volume (root; also umount)\n"
                     " pwd             Show current directory\n"
-                    " rm              Remove files\n"
+                    " rm [-rf] <path>... Remove files (-r: directories)\n"
                     " cat <file>      Read file\n"
                     " echo <t>><file> Write file\n"
                     " view <file>     Open in Viewer\n"
@@ -619,10 +636,36 @@ void shell_execute_command(const char* command, shell_output_fn output,
         }
     } else if ((has_prefix(command, "clear") && (!command[5] || command[5] == ' '))) {
         if (shell_clear) shell_clear();
-    } else if (has_prefix(command, "rm ")) {
-        const char* filename = command + 3;
-        while (*filename == ' ') filename++;
-        print(resolve_path(filename, path, 0) && shell_api->fs.delete_file(path) ? "File deleted.\n" : "Failed to delete file.\n");
+    } else if (has_prefix(command, "rm") && (!command[2] || command[2] == ' ')) {
+        const char* arg = command + 2;
+        int recursive = 0, force = 0, parsing = 1, targets = 0;
+        while (*arg) {
+            while (*arg == ' ') arg++;
+            if (!*arg) break;
+            char word[FS_MAX_PATH]; unsigned n = 0;
+            while (*arg && *arg != ' ' && n < sizeof(word) - 1) word[n++] = *arg++;
+            word[n] = 0;
+            if (parsing && word[0] == '-' && word[1]) {
+                if (equal(word, "--")) { parsing = 0; continue; }
+                for (unsigned i = 1; word[i]; i++) {
+                    if (word[i] == 'r' || word[i] == 'R') recursive = 1;
+                    else if (word[i] == 'f') force = 1;
+                    else { print("rm: unknown option.\n"); return; }
+                }
+                continue;
+            }
+            targets++;
+            fs_stat_t st;
+            if (!resolve_path(word, path, 0) || !fs_stat(path, &st)) {
+                if (!force) { print("rm: "); print(word); print(": no such file or directory.\n"); }
+            } else if (fs_is_directory(path)) {
+                if (!recursive) { print("rm: "); print(word); print(": is a directory (use rm -r).\n"); }
+                else if (!rm_tree(path, 0) && !force) { print("rm: "); print(word); print(": cannot remove (permission denied, busy or not empty).\n"); }
+            } else if (!fs_delete_file(path) && !force) {
+                print("rm: "); print(word); print(": cannot remove (permission denied or disk error).\n");
+            }
+        }
+        if (!targets) print("Usage: rm [-rf] <path>...\n");
     } else if ((has_prefix(command, "ls") && (!command[2] || command[2] == ' ')) ||
                (has_prefix(command, "dir") && (!command[3] || command[3] == ' '))) {
         const char* arg = command + (command[0] == 'l' ? 2 : 3);

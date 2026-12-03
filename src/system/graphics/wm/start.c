@@ -79,7 +79,7 @@ void start_menu_draw(void) {
     s_api->graphics.fill_rect(menu_x + left_w - 1, body_y, 1, col_h, XP_DARK_DIVIDER);
 
     /* Left Column App Items */
-    const char* left_labels[] = { "Terminal", "Files", "Help & Support" };
+    const char* left_labels[] = { "Terminal", "Files", "Notepad", "Help & Support" };
     for (int i = 0; i < START_LEFT_COUNT; i++) {
         int iy = body_y + 10 + (i * START_ITEM_H);
         if (s_hovered == i) {
@@ -195,6 +195,9 @@ int start_menu_handle_mouse(int32_t mouse_x, int32_t mouse_y, uint8_t click_down
                     break;
                 case START_ITEM_FILES:
                     if (s_api && s_api->shell.launch_app) s_api->shell.launch_app("files.bin", "");
+                    break;
+                case START_ITEM_NOTEPAD:
+                    if (s_api && s_api->shell.launch_app) s_api->shell.launch_app("notepad.bin", "");
                     break;
                 case START_ITEM_HELP:
                     if (s_api && s_api->windows.show_info_dialog) {

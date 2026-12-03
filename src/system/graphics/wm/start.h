@@ -11,10 +11,11 @@
 #define START_ITEM_H        30
 
 /* Items in left column (Apps) */
-#define START_LEFT_COUNT    3
+#define START_LEFT_COUNT    4
 enum {
     START_ITEM_TERMINAL = 0,
     START_ITEM_FILES,
+    START_ITEM_NOTEPAD,
     START_ITEM_HELP
 };
 

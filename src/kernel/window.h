@@ -11,6 +11,7 @@ typedef struct Window {
     void (*draw_content)(struct Window* win);
     void (*handle_key)(struct Window* win, char c);
     void (*handle_mouse)(struct Window* win, int32_t local_x, int32_t local_y, uint8_t btn);
+    void (*handle_mouse_move)(struct Window* win, int32_t local_x, int32_t local_y, uint8_t btn);
     uint8_t fullscreen;
 } Window;
 

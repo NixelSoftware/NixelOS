@@ -14,6 +14,9 @@
 #include "drivers/pci.h"
 #include "drivers/floppy.h"
 #include "drivers/rtc.h"
+#include "clipboard.h"
+#include "keyboard.h"
+#include "file_open.h"
 #include "net/tcp.h"
 #include "fs.h"
 #include "../system/loader/app_loader.h"
@@ -207,6 +210,7 @@ void syscall_forget_address_space(uint32_t directory_address) {
         dns_resolve_async_cancel();
         user_dns_active = 0;
     }
+    file_open_forget_owner(directory_address);
 }
 
 static int user_readable(uint32_t address, uint32_t length) {
@@ -255,6 +259,95 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
         }
         case SYS_GET_TICKS:
             sc->result = frame_timer;
+            return;
+        case SYS_CLIPBOARD_SET: {
+            uint32_t address = sc->arg[0];
+            uint32_t length = sc->arg[1];
+            if (length > CLIPBOARD_MAX_BYTES || (length && !user_readable(address, length))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            sc->result = clipboard_set((const char*)address, length);
+            return;
+        }
+        case SYS_CLIPBOARD_GET: {
+            uint32_t address = sc->arg[0];
+            uint32_t capacity = sc->arg[1];
+            uint32_t total = clipboard_length();
+            uint32_t copy = total < capacity ? total : capacity;
+            uint32_t write = copy + (capacity > copy ? 1u : 0u);
+            if (write && !user_writable(address, write)) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            (void)clipboard_get((char*)address, capacity);
+            sc->result = total;
+            return;
+        }
+        case SYS_KEY_MODIFIERS:
+            sc->result = kbd_modifiers();
+            return;
+        case SYS_FILE_OPEN_START: {
+            char directory[FS_MAX_PATH];
+            char filter[16];
+            if (sc->arg[0]) {
+                if (!copy_user_text(sc->arg[0], directory, sizeof(directory))) {
+                    sc->result = (uint32_t)-1;
+                    return;
+                }
+            } else directory[0] = '\0';
+            if (sc->arg[1]) {
+                if (!copy_user_text(sc->arg[1], filter, sizeof(filter))) {
+                    sc->result = (uint32_t)-1;
+                    return;
+                }
+            } else filter[0] = '\0';
+            const char* start = directory[0] ? directory : user_home();
+            if (!fs_is_directory(start)) start = "/";
+            sc->result = file_open_start(start, filter, arch_current_address_space());
+            return;
+        }
+        case SYS_FILE_OPEN_INFO: {
+            uint32_t token = sc->arg[0];
+            uint32_t address = sc->arg[1];
+            if (!user_writable(address, sizeof(user_file_open_info_t))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            user_file_open_info_t info;
+            if (file_open_info(token, info.directory, sizeof(info.directory),
+                               info.filter, sizeof(info.filter)) < 0) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            *(user_file_open_info_t*)address = info;
+            sc->result = 0;
+            return;
+        }
+        case SYS_FILE_OPEN_RESULT: {
+            char path[FS_MAX_PATH];
+            if (!copy_user_text(sc->arg[1], path, sizeof(path))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            sc->result = (uint32_t)file_open_result(sc->arg[0], path);
+            return;
+        }
+        case SYS_FILE_OPEN_POLL: {
+            uint32_t token = sc->arg[0];
+            uint32_t address = sc->arg[1];
+            uint32_t capacity = sc->arg[2];
+            if (capacity > FS_MAX_PATH) capacity = FS_MAX_PATH;
+            if (capacity && !user_writable(address, capacity)) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            sc->result = (uint32_t)file_open_poll(token, arch_current_address_space(),
+                                                  (char*)address, capacity);
+            return;
+        }
+        case SYS_FILE_OPEN_CANCEL:
+            sc->result = (uint32_t)file_open_cancel(sc->arg[0], arch_current_address_space());
             return;
 #ifndef NIXEL_ARM
         case SYS_CAMERA_OPEN: {

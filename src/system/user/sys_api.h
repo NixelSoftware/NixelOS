@@ -79,8 +79,19 @@ enum {
     SYS_CAMERA_READ = 62, /* EBX: XRGB output, ECX: capacity, EDX: info; 1 new frame, 0 none yet, -1 error */
     SYS_CAMERA_CLOSE = 63,
     SYS_USB_REPORT = 64, /* EBX: output text, ECX: capacity (max 8192); returns length */
-    SYS_TASK_KILL = 56    /* EBX: PID to kill */
+    SYS_TASK_KILL = 56,   /* EBX: PID to kill */
+    SYS_CLIPBOARD_SET = 65,
+    SYS_CLIPBOARD_GET = 66,
+    SYS_KEY_MODIFIERS = 67,
+    SYS_FILE_OPEN_START = 68,
+    SYS_FILE_OPEN_INFO = 69,
+    SYS_FILE_OPEN_RESULT = 70,
+    SYS_FILE_OPEN_POLL = 71,
+    SYS_FILE_OPEN_CANCEL = 72
 };
+
+#define USER_KEY_SHIFT 1u
+#define USER_KEY_CTRL 2u
 
 /* Allocations are isolated per app and reclaimed automatically on app teardown.
  * Sizes round up to 4 KiB. Free requires the returned base, not an interior pointer.
@@ -105,6 +116,38 @@ static inline void sys_camera_close(void) {
 
 static inline int32_t sys_usb_report(char* out, uint32_t capacity) {
     return (int32_t)arch_syscall((uint32_t)(SYS_USB_REPORT), (uint32_t)(out), (uint32_t)(capacity), 0, 0);
+}
+
+#define USER_CLIPBOARD_MAX 8192u
+static inline int32_t sys_clipboard_set(const char* text, uint32_t length) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_CLIPBOARD_SET), (uint32_t)(text), (uint32_t)(length), 0, 0);
+}
+static inline int32_t sys_clipboard_get(char* out, uint32_t capacity) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_CLIPBOARD_GET), (uint32_t)(out), (uint32_t)(capacity), 0, 0);
+}
+static inline uint32_t sys_key_modifiers(void) {
+    return arch_syscall((uint32_t)(SYS_KEY_MODIFIERS), 0, 0, 0, 0);
+}
+
+typedef struct {
+    char directory[FS_MAX_PATH];
+    char filter[16];
+} user_file_open_info_t;
+
+static inline int32_t sys_file_open_start(const char* directory, const char* filter) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FILE_OPEN_START), (uint32_t)(directory), (uint32_t)(filter), 0, 0);
+}
+static inline int32_t sys_file_open_info(uint32_t token, user_file_open_info_t* info) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FILE_OPEN_INFO), (uint32_t)(token), (uint32_t)(info), 0, 0);
+}
+static inline int32_t sys_file_open_result(uint32_t token, const char* path) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FILE_OPEN_RESULT), (uint32_t)(token), (uint32_t)(path), 0, 0);
+}
+static inline int32_t sys_file_open_poll(uint32_t token, char* path, uint32_t capacity) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FILE_OPEN_POLL), (uint32_t)(token), (uint32_t)(path), (uint32_t)(capacity), 0);
+}
+static inline int32_t sys_file_open_cancel(uint32_t token) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FILE_OPEN_CANCEL), (uint32_t)(token), 0, 0, 0);
 }
 
 static inline int32_t sys_fs_getcwd(char* out, uint32_t capacity) {

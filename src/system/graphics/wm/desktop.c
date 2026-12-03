@@ -5,7 +5,6 @@
 #include "wm.h"
 #include "../widgets.h"
 #include "../terminal/terminal.h"
-#include "../../../apps/notepad/notepad.h"
 #include "../dialog/dialog.h"
 
 #include "../../../kernel/fs.h"
