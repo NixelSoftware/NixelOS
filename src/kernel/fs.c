@@ -1112,6 +1112,33 @@ int fs_delete_file(const char* path) {
     }
     return end_change();
 }
+/* Remove an empty directory. */
+int fs_rmdir(const char* path) {
+    MUTEX_GUARD(filesystem_mutex);
+    uint32_t parent; char name[FS_MAX_FILENAME]; inode_t dir, node; dir_location_t loc;
+    if (!parent_of(path,&parent,name) || !read_inode(parent,&dir) || !allowed(&dir,3) ||
+        !mutable(&dir) || find_entry(&dir,name,&loc)!=1 || loc.ino==ROOT_INO ||
+        !read_inode(loc.ino,&node) || !is_dir(&node) || !mutable(&node)) return 0;
+    if ((u16(dir.raw)&01000) && user_uid()!=USER_ROOT && user_uid()!=u16(dir.raw+2) &&
+        user_uid()!=u16(node.raw+2)) return 0;
+    for (uint32_t b=0; b<u32(node.raw+4)/BLOCK_SIZE; b++) {
+        uint32_t physical=map_block(&node,b);
+        if (!physical || physical==~0u || !read_block(physical,io)) return 0;
+        for (unsigned off=0; off<BLOCK_SIZE; off+=u16(io+off+4)) {
+            if (!dir_record(off)) return 0;
+            unsigned len=io[off+6];
+            if (u32(io+off) && !(io[off+8]=='.' && (len==1 || (len==2 && io[off+9]=='.')))) return 0;
+        }
+    }
+    if (!begin_change() || !read_block(loc.block,io)) return 0;
+    w32(io+loc.offset,0);
+    if (!write_block(loc.block,io)) return 0;
+    if (u16(dir.raw+26)>2) { w16(dir.raw+26,u16(dir.raw+26)-1); if (!write_inode(parent,&dir)) return 0; }
+    if (!free_data(&node)) return 0;
+    zero(&node,sizeof(node));
+    if (!write_inode(loc.ino,&node) || !release_inode(loc.ino,1)) return 0;
+    return end_change();
+}
 int fs_is_directory(const char* path) {
     MUTEX_GUARD(filesystem_mutex);
     uint32_t ino; inode_t n;

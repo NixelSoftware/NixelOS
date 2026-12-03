@@ -60,6 +60,7 @@ int  fs_list(char file_list_out[FS_MAX_FILES][FS_MAX_FILENAME]);
 int  fs_read_file(const char* filename, uint8_t* dest, uint32_t max_bytes);
 int  fs_write_file(const char* filename, const uint8_t* src, uint32_t size_bytes);
 int  fs_delete_file(const char* filename);
+int  fs_rmdir(const char* path); /* empty directories only; 1 on success */
 
 
 int  fs_list_dir(const char* path, char file_list_out[FS_MAX_FILES][FS_MAX_FILENAME]);

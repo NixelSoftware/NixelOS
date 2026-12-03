@@ -17,21 +17,20 @@ import tempfile
 from tools.disk_layout import (
     SECTOR_SIZE, FILESYSTEM_LBA, STAGE2_LBA, STAGE2_SECTORS, validate_kernel,
 )
-from tools.ext4_builder import BLOCKS_PER_GROUP, build_ext4, required_blocks
 
 TOTAL_SIZE_MB = 50
 TOTAL_SECTORS = TOTAL_SIZE_MB * 1024 * 1024 // SECTOR_SIZE
 BUNDLED_FILES = [
-    "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "notepad.bin", "mines.bin",
+    "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
     "userhello.bin", "sound.bin", "oobe.bin", "setwall.bin",
     "pkg.bin", "syndig.bin", "resources/quark.cfg",
-    "pkg_arm.bin", "resources/coal.bmp",
-    "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom1.wad", "doom.wad", "doom2.wad",
+    "pkg_arm.bin",
+    "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom.bin", "doom1.wad", "doom.wad", "doom2.wad",
     "resources/default_user.bmp", "resources/chess.bmp", "resources/twoballs.bmp",
     "resources/purpleaero.bmp", "resources/nixel.bmp", "resources/opsec.bmp",
-    "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "notepad_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
+    "taskmgr.bin", "tunnel.bin", "nixelcraft.bin", "userhello_arm.bin", "memtest_arm.bin", "crashtest_arm.bin", "files_arm.bin", "calc_arm.bin", "mines_arm.bin", "hexview_arm.bin", "taskmgr_arm.bin", "sysdiag_arm.bin", "chess_arm.bin", "oobe_arm.bin", "setwall_arm.bin", "ping_arm.bin", "netdiag_arm.bin", "http_test_arm.bin", "curl_arm.bin", "irc_arm.bin", "telnetd_arm.bin", "tunnel_arm.bin", "lspci_arm.bin", "demo3d_arm.bin", "crash_debug_arm.bin", "shutdown_arm.bin", "reboot_arm.bin", "ncc_arm.bin", "sound_arm.bin"
 ]
 SBIN_FILES = {
     "shutdown.bin", "reboot.bin", "floppy_debug.bin", "sysdiag.bin",
@@ -87,6 +86,24 @@ def main(output, nogui=False):
     kernel = Path("src/kernel/kernel.bin")
     if kernel.exists():
         validate_kernel(kernel.stat().st_size)
+    disk = bytearray(TOTAL_SECTORS * SECTOR_SIZE)
+    for name, lba, exact in (("src/boot.bin", 0, 512),
+                             ("src/boot_stage2.bin", STAGE2_LBA, STAGE2_SECTORS * 512)):
+        path = Path(name)
+        if not path.exists():
+            continue
+        data = path.read_bytes()
+        if exact is not None and len(data) != exact:
+            raise ValueError(f"{path} must be exactly {exact} bytes")
+        disk[lba * 512:lba * 512 + len(data)] = data
+
+    # Unique MBR identity, also used for BIOS-to-ATA boot-drive discovery.
+    disk[440:444] = os.urandom(4)
+    disk[446:510] = bytes(64)
+    sectors = TOTAL_SECTORS - FILESYSTEM_LBA
+    struct.pack_into("<B3sB3sII", disk, 446, 0x80, b"\xfe\xff\xff", 0x83,
+                     b"\xfe\xff\xff", FILESYSTEM_LBA, sectors)
+    disk[510:512] = b"\x55\xaa"
     with tempfile.TemporaryDirectory(prefix="nixel-ext4-") as directory:
         work = Path(directory)
         root = work / "root"
@@ -167,27 +184,15 @@ def main(output, nogui=False):
         (root / "var/log/quark.log").write_text("")
         #(root / "var/www/index.html").write_text("<!doctype html><title>NixelOS</title><h1>NixelOS</h1>\n")
         (root / "var/www/index.html").write_text('<html lang="en"><head><meta charset="utf-8"><title>NixelOS Default Page: It works</title><style>body { background-color: #f2f2f2; color: #333333; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5; margin: 0; padding: 20px; } .main_page { max-width: 900px; margin: 0 auto; background-color: #ffffff; border: 2px solid #005a9c; padding: 25px 35px; } .header { border-bottom: 2px solid #005a9c; padding-bottom: 15px; margin-bottom: 20px; } h1 { color: #005a9c; font-size: 26px; margin: 0 0 5px 0; } .tagline { font-weight: bold; color: #555555; margin: 0; } .columns { display: flex; gap: 30px; } .col { flex: 1; } .section-box { border: 1px solid #cccccc; background-color: #fafafa; padding: 15px; margin-bottom: 15px; } .section-box h2 { font-size: 15px; margin: 0 0 10px 0; color: #005a9c; border-bottom: 1px solid #dddddd; padding-bottom: 5px; } code, pre { font-family: "DejaVu Sans Mono", "Bitstream Vera Sans Mono", monospace; font-size: 12px; background-color: #eeeeee; padding: 2px 4px; border: 1px solid #dddddd; } pre { padding: 8px; overflow-x: auto; } ul { margin: 8px 0 0 0; padding-left: 20px; } li { margin-bottom: 6px; } .footer { margin-top: 25px; border-top: 1px solid #cccccc; padding-top: 10px; font-size: 11px; color: #777777; text-align: right; }</style></head><body><div class="main_page"><div class="header"><h1>NixelOS Default Page</h1><p class="tagline">It works!</p></div><p>This is the default welcome page used to test the correct operation of the NixelOS HTTP daemon after installation on systems.</p><div class="columns"><div class="col"><div class="section-box"><h2>Configuration Overview</h2><p>NixelOS\'s default web server document root directory layout is structured as follows:</p><ul><li><code>/var/www/index.html</code> - The default landing page.</li><li><code>/etc/quark.cfg</code> - Global daemon configuration.</li><li><code>/var/log/quark.log</code> - request log.</li><li><code>/var/log/httpd/error.log</code> - Server diagnostic log.</li></ul></div></div><div class="col"><div class="section-box"><h2>Replacing This File</h2><p>You should replace this file (located at <code>/var/www/index.html</code>) before continuing to operate your HTTP server.</p><p>If you are a normal user of this website and don\'t know what this page is about, this probably means the site is currently unavailable due to maintenance.</p></div></div></div><div class="footer">QuarkServe</div></div></body></html>')
+        fs = work / "ext4.img"
+        with fs.open("wb") as stream:
+            stream.truncate(sectors * 512)
         entries = {}
         for path in sorted(root.rglob("*")):
             name = path.relative_to(root).as_posix()
             entries[name] = inode_metadata(path, name, directories)
-
-        # Grow the fixed-size partition when the staged contents (for example
-        # locally supplied firmware blobs) would not fit.
-        needed = required_blocks(root, entries) + 256  # 1 MiB free headroom
-        sectors = max(TOTAL_SECTORS - FILESYSTEM_LBA, needed * 8)
-        if sectors // 8 > BLOCKS_PER_GROUP:
-            raise ValueError(
-                f"Filesystem contents need {needed} blocks, but the single-group "
-                f"ext4 profile supports at most {BLOCKS_PER_GROUP} blocks")
-        if sectors > TOTAL_SECTORS - FILESYSTEM_LBA:
-            print(f"[INFO] Filesystem needs {needed} blocks; growing image to "
-                  f"{(FILESYSTEM_LBA + sectors) * SECTOR_SIZE // (1024 * 1024)} MiB")
-
-        fs = work / "ext4.img"
-        with fs.open("wb") as stream:
-            stream.truncate(sectors * 512)
         if missing:
+            from tools.ext4_builder import build_ext4
             build_ext4(root, entries, fs, sectors)
         else:
             subprocess.run(["mke2fs", "-q", "-t", "ext4", "-F", "-b", "4096", "-I", "256",
@@ -205,23 +210,6 @@ def main(output, nogui=False):
             commands.write_bytes(("\n".join(metadata) + "\n").encode("utf-8"))
             subprocess.run(["debugfs", "-w", "-f", str(commands), str(fs)],
                            check=True, stdout=subprocess.DEVNULL)
-        disk = bytearray((FILESYSTEM_LBA + sectors) * SECTOR_SIZE)
-        for name, lba, exact in (("src/boot.bin", 0, 512),
-                                 ("src/boot_stage2.bin", STAGE2_LBA, STAGE2_SECTORS * 512)):
-            path = Path(name)
-            if not path.exists():
-                continue
-            data = path.read_bytes()
-            if exact is not None and len(data) != exact:
-                raise ValueError(f"{path} must be exactly {exact} bytes")
-            disk[lba * 512:lba * 512 + len(data)] = data
-
-        # Unique MBR identity, also used for BIOS-to-ATA boot-drive discovery.
-        disk[440:444] = os.urandom(4)
-        disk[446:510] = bytes(64)
-        struct.pack_into("<B3sB3sII", disk, 446, 0x80, b"\xfe\xff\xff", 0x83,
-                         b"\xfe\xff\xff", FILESYSTEM_LBA, sectors)
-        disk[510:512] = b"\x55\xaa"
         disk[FILESYSTEM_LBA * 512:] = fs.read_bytes()
     Path(output).write_bytes(disk)
     print(f"[SUCCESS] Wrote bootable ext4 disk to {output}")
