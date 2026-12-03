@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "theme.h"
 #include "desktop_wallpaper.h"
+#include "screensaver.h"
 #include "../../../kernel/drivers/serial.h"
 #include "wm.h"
 #include "../widgets.h"
@@ -108,6 +109,7 @@ void desktop_init(os_api_t* api) {
     debug_subsystem_print(" callback: ");
     debug_subsystem_hex((uint32_t)api->graphics.put_pixel);
     debug_subsystem_print("\n");
+    screensaver_init();
 #ifdef NIXEL_ARM
     if (touchui_active()) {
         touchui_init(api);

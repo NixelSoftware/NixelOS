@@ -4,6 +4,7 @@
 #include "cursor.h"
 #include "desktop.h"
 #include "desktop_wallpaper.h"
+#include "screensaver.h"
 #include "wm.h"
 #ifdef NIXEL_ARM
 #include "touchui.h"
@@ -37,41 +38,48 @@ void wm_render_screen(void) {
     text_rect_t outer_clip = display_set_clip(
         (text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
     if (!wm_render_drag()) {
-        display_set_clip(damage);
-        //display_clear(COLOR_DESKTOP);
+        if (screensaver_active()) {
+            display_set_clip((text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
+            display_cursor_hide();
+            screensaver_draw();
+            display_blit();
+        } else {
+            display_set_clip(damage);
+            //display_clear(COLOR_DESKTOP);
 #ifdef NIXEL_ARM
-        if (!touchui_active())
+            if (!touchui_active())
 #endif
-            desktop_wallpaper_draw();
-        desktop_draw();
-        wm_draw_windows();
-        wm_draw_taskbar(wm_start_menu_is_open());
-        desktop_draw_overlay();
+                desktop_wallpaper_draw();
+            desktop_draw();
+            wm_draw_windows();
+            wm_draw_taskbar(wm_start_menu_is_open());
+            desktop_draw_overlay();
 #ifdef BOARD_IPHONE3G
-        if (touchkbd_visible()) {
-            text_rect_t keyboard_clip = display_set_clip(
-                (text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
-            touchkbd_draw();
-            display_set_clip(keyboard_clip);
-        }
+            if (touchkbd_visible()) {
+                text_rect_t keyboard_clip = display_set_clip(
+                    (text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
+                touchkbd_draw();
+                display_set_clip(keyboard_clip);
+            }
 #endif
-        display_blit_rect(damage.left, damage.top,
-                          damage.right - damage.left, damage.bottom - damage.top);
+            display_blit_rect(damage.left, damage.top,
+                              damage.right - damage.left, damage.bottom - damage.top);
 #ifdef BOARD_SMDK6410_CRUZ_FULL
-        {
-            text_rect_t full = display_set_clip(
-                (text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
-            s3c_touch_debug_draw();
-            display_set_clip(full);
-            display_blit_rect(SCREEN_WIDTH - 300, SCREEN_HEIGHT - 14, 300, 14);
-        }
+            {
+                text_rect_t full = display_set_clip(
+                    (text_rect_t){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
+                s3c_touch_debug_draw();
+                display_set_clip(full);
+                display_blit_rect(SCREEN_WIDTH - 300, SCREEN_HEIGHT - 14, 300, 14);
+            }
 #endif
 #ifdef BOARD_IPHONE3G
-        if (touchkbd_visible())
-            display_blit_rect(0, touchkbd_top(), SCREEN_WIDTH,
-                              SCREEN_HEIGHT - touchkbd_top());
+            if (touchkbd_visible())
+                display_blit_rect(0, touchkbd_top(), SCREEN_WIDTH,
+                                  SCREEN_HEIGHT - touchkbd_top());
 #endif
-        wm_cursor_draw();
+            wm_cursor_draw();
+        }
     }
     display_set_clip(outer_clip);
     flags = task_irq_save();

@@ -217,6 +217,14 @@ layout in a separate `.form` file; the C editor shows only application code.
 Compile projects with `ncc source.c output.bin`, or use Build and Run in the
 designer. See [SDK usage, APIs, and limits](documentation/sdk.md).
 
+## Screensaver
+
+Open **Settings → Screen** to pick an activation delay (off, 1, 5, or 15
+minutes) and a style (Bounce, Starfield, Clock, or Pipes). The screensaver starts
+once the desktop has been idle for the selected time; any key press, mouse
+movement, or touch wakes it. **Preview now** starts it immediately. Preferences
+are saved per user in `~/.config/desktop/screensaver`.
+
 ## Accounts (development setup)
 
 On the first boot of a fresh image, NixelOS creates `root` (password `banana`)

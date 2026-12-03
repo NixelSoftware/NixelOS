@@ -242,6 +242,14 @@ void display_fill_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t colo
     }
 }
 
+void display_cursor_hide(void) {
+    MUTEX_GUARD(kernel_mutex);
+    if (!present_cursor) return;
+    int32_t x = present_cursor_x, y = present_cursor_y;
+    present_cursor = 0;
+    display_blit_rect(x, y, 12, 19);
+}
+
 void display_blit_rect(int32_t x, int32_t y, int32_t w, int32_t h) {
     MUTEX_GUARD(kernel_mutex);
     if (!video_get_framebuffer()) return;

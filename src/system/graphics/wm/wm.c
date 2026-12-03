@@ -8,6 +8,7 @@
 #include "desktop.h"
 #include "desktop_wallpaper.h"
 #include "cursor.h"
+#include "screensaver.h"
 #include "theme.h"
 #include "../../../kernel/arch/arch.h"
 #include "../../../kernel/mm.h"
@@ -487,6 +488,7 @@ static void drag_restore(int32_t x, int32_t y, int32_t w, int32_t h) {
 
 uint8_t wm_render_drag(void) {
     if (!drag_background || !drag_pixels) return 0;
+    if (screensaver_active()) return 0;
     MUTEX_GUARD(kernel_mutex);
     int index = -1;
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
@@ -660,7 +662,7 @@ static int network_mouse(int x, int y, int down) {
     if (down && !inside) { network_open = 0; request_redraw(); return 0; }
     if (down && y >= NETWORK_Y + 98 && y < NETWORK_Y + 134) {
         if (x >= NETWORK_X + 12 && x < NETWORK_X + 182) {
-            network_open = 0; settings_open(4);
+            network_open = 0; settings_open(5);
         } else if (x >= NETWORK_X + 194 && x < NETWORK_X + 364) {
             network_open = 0; settings_open(1);
         }
@@ -2031,17 +2033,41 @@ void wm_poll(void) {
 
 
     desktop_poll();
+    uint64_t input_now = scheduler_clock();
     os_input_event_t event;
     event.type = OS_INPUT_NONE;
+    int wake_swallow = 0;
     for (unsigned budget = 16; budget; budget--) {
         startup_trace_event(TR_PHASE_IN,TR_PHASE_INPUT,0,0);
         int available=wm_api->input.poll_input && wm_api->input.poll_input(&event);
         startup_trace_event(TR_PHASE_OUT,TR_PHASE_INPUT,available,0);
         if (!available) break;
         startup_trace_event(TR_PHASE_IN,TR_PHASE_EVENT,event.type,0);
-        if (event.type == OS_INPUT_MOUSE || event.type == OS_INPUT_MOUSE_ABS) { mouse++; handle_mouse_event(&event); }
-        else if (event.type == OS_INPUT_KEY) { keys++; handle_key_event(&event); }
+        /* The screensaver eats the event that wakes it, so a double click or
+         * a queued button release cannot reach the window underneath. */
+        if (!wake_swallow) {
+            if (screensaver_active()) {
+                if (screensaver_can_dismiss(input_now)) {
+                    screensaver_dismiss();
+                    wake_swallow = 1;
+                    damage_full = 1;
+                    scene_generation++;
+                    redraw_pending = 1;
+                }
+            } else if (event.type == OS_INPUT_MOUSE || event.type == OS_INPUT_MOUSE_ABS) {
+                mouse++; handle_mouse_event(&event);
+            } else if (event.type == OS_INPUT_KEY) {
+                keys++; handle_key_event(&event);
+            }
+        }
         startup_trace_event(TR_PHASE_OUT,TR_PHASE_EVENT,event.type,0);
+    }
+    if (keys || mouse) screensaver_touch_input();
+    screensaver_poll(scheduler_clock());
+    if (screensaver_active()) {
+        /* The animation owns the whole screen and changes every frame. */
+        damage_full = 1;
+        redraw_pending = 1;
     }
     if (wm_api->graphics.take_redraw_request && wm_api->graphics.take_redraw_request()) {
         damage_full = 1;

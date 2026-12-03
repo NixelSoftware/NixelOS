@@ -175,6 +175,7 @@ KERNEL_CORE_C := \
   src/kernel/sched_policy.c src/kernel/sched_wide.c src/kernel/mutex.c \
   src/system/graphics/dialog/dialog.c src/system/graphics/dialog/shutdown.c \
   src/apps/viewer/viewer.c src/system/graphics/terminal/terminal.c \
+  src/system/graphics/wm/screensaver.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/icons/network.h \
   src/kernel/hal/audio.c src/system/icons/sound.h src/system/graphics/wm/start.c \
   src/kernel/hal/usb.c src/kernel/drivers/usb/mass_storage.c \
@@ -889,6 +890,7 @@ ARM_CORE_SRC := \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
   src/system/graphics/wm/touchui.c \
   src/system/graphics/wm/touchkbd.c \
+  src/system/graphics/wm/screensaver.c \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/session.c src/system/graphics/settings/settings.c \

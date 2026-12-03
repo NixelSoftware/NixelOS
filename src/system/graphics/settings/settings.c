@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "../wm/wm.h"
 #include "../wm/desktop_wallpaper.h"
+#include "../wm/screensaver.h"
 #ifdef BOARD_IPHONE3G
 #include "../wm/touchui.h"
 #endif
@@ -174,7 +175,7 @@ static void set_manual_time(void) {
 }
 static void key(Window* win, char c) {
     (void)win;
-    if (tab == 5 && !busy) {
+    if (tab == 6 && !busy) {
         il_network_t network;
         if(!sys_wifi_get_network(wifi_selected,&network) || network.security!=IL_SECURITY_WPA2_PSK) return;
         unsigned n=0; while(wifi_password[n]) n++;
@@ -212,10 +213,11 @@ static void key(Window* win, char c) {
 static void draw(Window* win) {
     (void)win;
     display_fill_rect(window.x + 2, window.y + 23, window.w - 4, window.h - 25, COLOR_SURFACE);
-    button(16, 36, 104, "Display", tab == 0);
-    button(128, 36, 104, "Network", tab == 1 || tab == 4 || tab == 5);
-    button(240, 36, 104, "Sound", tab == 2);
-    button(352, 36, 108, "Time", tab == 3);
+    button(12, 36, 88, "Display", tab == 0);
+    button(104, 36, 88, "Network", tab == 1 || tab == 5 || tab == 6);
+    button(196, 36, 88, "Sound", tab == 2);
+    button(288, 36, 88, "Time", tab == 3);
+    button(380, 36, 88, "Screen", tab == 4);
     if (tab == 0) {
         char buf[40], *p = number(buf, SCREEN_WIDTH); *p++ = 'x'; number(p, SCREEN_HEIGHT);
         text(20, 88, "Current resolution", COLOR_TEXT_MUTED); text(210, 88, buf, COLOR_TEXT_PRIMARY);
@@ -255,7 +257,7 @@ static void draw(Window* win) {
         button(324, 276, 136, "Renew DHCP", 0);
         button(20, 310, 200, "Apply manual settings", 0);
         button(232, 310, 228, "Wi-Fi settings", 0);
-    } else if (tab == 5) {
+    } else if (tab == 6) {
         il_network_t network;
         text(20,88,"Connect to Wi-Fi",COLOR_TEXT_PRIMARY);
         if(sys_wifi_get_network(wifi_selected,&network)) {
@@ -271,7 +273,7 @@ static void draw(Window* win) {
             } else text(20,164,"Open network",COLOR_TEXT_MUTED);
         }
         button(20,276,212,"Connect",0); button(244,276,216,"Back",0);
-    } else if (tab == 4) {
+    } else if (tab == 5) {
         text(20, 88, "Wi-Fi", COLOR_TEXT_PRIMARY);
         text(20, 120, sys_wifi_status_text(), COLOR_TEXT_MUTED);
         unsigned count = sys_wifi_network_count();
@@ -317,6 +319,20 @@ static void draw(Window* win) {
         text(20,282,"Timezone: fixed UTC offset, e.g. +03:00",COLOR_TEXT_MUTED);
         button(20,310,210,"Save server / timezone",0);
         button(242,310,218,"Set manual date/time",0);
+    } else if (tab == 4) {
+        text(20, 84, "Screensaver", COLOR_TEXT_PRIMARY);
+        text(20, 112, "Activate after", COLOR_TEXT_MUTED);
+        button(20, 132, 92, "Off", screensaver_timeout() == 0);
+        button(120, 132, 92, "1 min", screensaver_timeout() == 60);
+        button(220, 132, 92, "5 min", screensaver_timeout() == 300);
+        button(320, 132, 92, "15 min", screensaver_timeout() == 900);
+        text(20, 180, "Style", COLOR_TEXT_MUTED);
+        button(20, 200, 104, "Bounce", screensaver_style() == 0);
+        button(132, 200, 104, "Starfield", screensaver_style() == 1);
+        button(244, 200, 104, "Clock", screensaver_style() == 2);
+        button(356, 200, 104, "Pipes", screensaver_style() == 3);
+        text(20, 244, "Any key or mouse movement wakes the screen.", COLOR_TEXT_MUTED);
+        button(20, 270, 200, "Preview now", 0);
     } else {
         uint32_t count = audio_device_count(), device = audio_device_selected();
         text(20, 88, "Output device", COLOR_TEXT_MUTED);
@@ -362,7 +378,7 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
     (void)win;
     if (!(buttons & 1)) return;
     if (mobile_layout) x = (x * 3) / 2;
-    for (int i = 0; i < 4; i++) if (hit(x, y, 16 + i * 112, 36, 104)) {
+    for (int i = 0; i < 5; i++) if (hit(x, y, 12 + i * 92, 36, 88)) {
         if(!busy) clear_password();
         tab = i; field = -1; if (tab == 3) load_time(); if (tab == 0) refresh_wallpapers();
     }
@@ -386,7 +402,7 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
         for (int i = 0; i < 3; i++) if (hit(x,y,158,144 + i * 36,302)) {
             field = i; replace_field = 1;
         }
-        if (hit(x,y,232,310,228)) { tab = 4; field = -1; }
+        if (hit(x,y,232,310,228)) { tab = 5; field = -1; }
         if (hit(x,y,20,310,200)) apply_manual();
         int action = hit(x,y,20,276,140) ? 1 : hit(x,y,172,276,140) ? 2 : hit(x,y,324,276,136) ? 3 : 0;
         if (action) {
@@ -395,21 +411,21 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
                 busy = 0; set_message("Unable to start network task.");
             }
         }
-    } else if (tab == 5 && !busy) {
-        if(hit(x,y,244,276,216)) { clear_password(); tab=4; }
+    } else if (tab == 6 && !busy) {
+        if(hit(x,y,244,276,216)) { clear_password(); tab=5; }
         else if(hit(x,y,20,276,212)) {
             network_action=6; busy=1;
             if(task_create(network_worker,0,"settings-wifi-connect")<0) {
                 busy=0; clear_password(); set_message("Unable to start Wi-Fi task.");
             }
         }
-    } else if (tab == 4 && !busy) {
+    } else if (tab == 5 && !busy) {
         unsigned count = sys_wifi_network_count();
         for(unsigned i=0;i<4 && wifi_scroll+i<count;i++) {
             if(x>=20 && x<460 && y>=152+(int)i*24 && y<172+(int)i*24) {
                 il_network_t network;
                 if(sys_wifi_get_network(wifi_scroll+i,&network) && network.security!=IL_SECURITY_UNSUPPORTED) {
-                    wifi_selected=wifi_scroll+i; clear_password(); tab=5;
+                    wifi_selected=wifi_scroll+i; clear_password(); tab=6;
                 }
             }
         }
@@ -433,6 +449,25 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
         if (hit(x,y,312,104,148) && time_sync_enabled()) time_sync_now();
         if (hit(x,y,20,310,210)) apply_time();
         if (hit(x,y,242,310,218)) set_manual_time();
+    } else if (tab == 4) {
+        int seconds = hit(x,y,20,132,92) ? 0 : hit(x,y,120,132,92) ? 60 :
+            hit(x,y,220,132,92) ? 300 : hit(x,y,320,132,92) ? 900 : -1;
+        if (seconds >= 0) {
+            int saved = screensaver_set_timeout(seconds);
+            set_message(!saved ? "Applied, but could not save the timeout." :
+                seconds ? "Screensaver timeout saved." : "Screensaver disabled.");
+        }
+        int new_style = hit(x,y,20,200,104) ? 0 : hit(x,y,132,200,104) ? 1 :
+            hit(x,y,244,200,104) ? 2 : hit(x,y,356,200,104) ? 3 : -1;
+        if (new_style >= 0) {
+            int saved = screensaver_set_style(new_style);
+            set_message(saved ? "Screensaver style saved." :
+                "Applied, but could not save the style.");
+        }
+        if (hit(x,y,20,270,200)) {
+            screensaver_activate();
+            request_redraw();
+        }
     } else if (tab == 2) {
         uint32_t volume = audio_get_volume(), count = audio_device_count();
         if (hit(x,y,20,152,220) && count) {
@@ -449,7 +484,7 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
     request_redraw();
 }
 void settings_open(int initial_tab) {
-    tab = initial_tab >= 0 && initial_tab < 5 ? initial_tab : 0;
+    tab = initial_tab >= 0 && initial_tab < 7 ? initial_tab : 0;
     if (!window.title) {
         window = (Window){40, 50, 480, 390, "Settings", 1, 1, draw, key, mouse, 0};
     }
