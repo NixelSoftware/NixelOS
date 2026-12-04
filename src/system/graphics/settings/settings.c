@@ -4,6 +4,7 @@
 #include "../wm/wm.h"
 #include "../wm/desktop_wallpaper.h"
 #include "../wm/screensaver.h"
+#include "../../i18n/i18n.h"
 #ifdef BOARD_IPHONE3G
 #include "../wm/touchui.h"
 #endif
@@ -333,6 +334,9 @@ static void draw(Window* win) {
         button(356, 200, 104, "Pipes", screensaver_style() == 3);
         text(20, 244, "Any key or mouse movement wakes the screen.", COLOR_TEXT_MUTED);
         button(20, 270, 200, "Preview now", 0);
+        text(20, 300, "Language", COLOR_TEXT_MUTED);
+        button(20, 316, 104, "English", i18n_locale_is("en"));
+        button(132, 316, 120, "Português", i18n_locale_is("pt_BR"));
     } else {
         uint32_t count = audio_device_count(), device = audio_device_selected();
         text(20, 88, "Output device", COLOR_TEXT_MUTED);
@@ -467,6 +471,13 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
         if (hit(x,y,20,270,200)) {
             screensaver_activate();
             request_redraw();
+        }
+        if (hit(x,y,20,316,104)) {
+            i18n_set_locale("en");
+            set_message(i18n_save_user() ? "Language updated." : "Language applied, but could not be saved.");
+        } else if (hit(x,y,132,316,120)) {
+            i18n_set_locale("pt_BR");
+            set_message(i18n_save_user() ? "Idioma atualizado." : "Idioma aplicado, mas nao foi possivel salvar.");
         }
     } else if (tab == 2) {
         uint32_t volume = audio_get_volume(), count = audio_device_count();

@@ -28,7 +28,7 @@ static void same(void) { for (unsigned i=0;i<96*80;i++) CHECK(expected[i]==frame
 static text_rect_t checked_bounds;
 static int gw, gh, count;
 static int xs[256], ys[256];
-static void record(void* context, int32_t x, int32_t y, uint8_t ch) {
+static void record(void* context, int32_t x, int32_t y, uint32_t ch) {
     (void)context; (void)ch;
     CHECK(x>=checked_bounds.left && y>=checked_bounds.top);
     CHECK(x+gw<=checked_bounds.right && y+gh<=checked_bounds.bottom);

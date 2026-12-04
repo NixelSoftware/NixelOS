@@ -481,13 +481,15 @@ const uint16_t univers85ebo_16[95][16] = {
     },
 };
 
-void font1_draw_char_16(int32_t x, int32_t y, char c, uint32_t color) {
+void font1_draw_char_16(int32_t x, int32_t y, uint32_t codepoint, uint32_t color) {
     MUTEX_GUARD(kernel_mutex);
+    uint32_t base = codepoint;
+    uint8_t mark = 0, below = 0;
+    if (codepoint >= 128 && !font_decompose(codepoint, &base, &mark, &below))
+        base = '?';
+    if (base < UNIVERS16_START_CHAR || base > UNIVERS16_END_CHAR) base = '?';
+    int index = (int)(base - UNIVERS16_START_CHAR);
     text_rect_t bounds = text_rect_intersect(font_text_bounds(), display_clip());
-    if ((uint8_t)c < UNIVERS16_START_CHAR || (uint8_t)c > UNIVERS16_END_CHAR) {
-        c = '?';
-    }
-    int index = (int)((uint8_t)c - UNIVERS16_START_CHAR);
     uint32_t* buf = display_get_backbuffer();
 
     for (int row = 0; row < 16; row++) {
@@ -504,10 +506,14 @@ void font1_draw_char_16(int32_t x, int32_t y, char c, uint32_t color) {
             }
         }
     }
+    if (mark) {
+        int32_t mark_y = below ? y + 13 : ((base >= 'A' && base <= 'Z') ? y - 4 : y);
+        font_draw_mark(x + 4, mark_y, 2, mark, color, 0, 0);
+    }
 }
 
-static void string_glyph_16(void* context, int32_t x, int32_t y, uint8_t ch) {
-    font1_draw_char_16(x, y, (char)ch, *(uint32_t*)context);
+static void string_glyph_16(void* context, int32_t x, int32_t y, uint32_t codepoint) {
+    font1_draw_char_16(x, y, codepoint, *(uint32_t*)context);
 }
 void font1_draw_string_16(int32_t x, int32_t y, const char* str, uint32_t color) {
     MUTEX_GUARD(kernel_mutex);

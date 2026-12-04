@@ -18,8 +18,7 @@ from tools.disk_layout import (
     SECTOR_SIZE, FILESYSTEM_LBA, STAGE2_LBA, STAGE2_SECTORS, validate_kernel,
 )
 
-TOTAL_SIZE_MB = 50
-TOTAL_SECTORS = TOTAL_SIZE_MB * 1024 * 1024 // SECTOR_SIZE
+DEFAULT_SIZE_MB = 50
 BUNDLED_FILES = [
     "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
@@ -78,7 +77,9 @@ def stage_firmware(root, directories, source=Path("firmware")):
             raise ValueError(f"Firmware must be a regular file or directory: {path}")
 
 
-def main(output, nogui=False):
+def main(output, nogui=False, installer=False, size_mb=None):
+    total_mb = size_mb if size_mb else (128 if installer else DEFAULT_SIZE_MB)
+    total_sectors = total_mb * 1024 * 1024 // SECTOR_SIZE
     missing = [tool for tool in ("mke2fs", "debugfs") if not shutil.which(tool)]
     if missing:
         print("[INFO] " + ", ".join(missing) +
@@ -86,7 +87,7 @@ def main(output, nogui=False):
     kernel = Path("src/kernel/kernel.bin")
     if kernel.exists():
         validate_kernel(kernel.stat().st_size)
-    disk = bytearray(TOTAL_SECTORS * SECTOR_SIZE)
+    disk = bytearray(total_sectors * SECTOR_SIZE)
     for name, lba, exact in (("src/boot.bin", 0, 512),
                              ("src/boot_stage2.bin", STAGE2_LBA, STAGE2_SECTORS * 512)):
         path = Path(name)
@@ -100,7 +101,7 @@ def main(output, nogui=False):
     # Unique MBR identity, also used for BIOS-to-ATA boot-drive discovery.
     disk[440:444] = os.urandom(4)
     disk[446:510] = bytes(64)
-    sectors = TOTAL_SECTORS - FILESYSTEM_LBA
+    sectors = total_sectors - FILESYSTEM_LBA
     struct.pack_into("<B3sB3sII", disk, 446, 0x80, b"\xfe\xff\xff", 0x83,
                      b"\xfe\xff\xff", FILESYSTEM_LBA, sectors)
     disk[510:512] = b"\x55\xaa"
@@ -179,6 +180,21 @@ def main(output, nogui=False):
             #struct.pack("<Iii128s", 0x31504e54, 1, 0, b"pool.ntp.org"))
             struct.pack("<Iii128s", 0x31504e54, 1, 0, b"ntp.nixelos.org"))
         (root / "etc/time.cfg").chmod(0o777)
+        flags = Path("resources/flags")
+        if flags.is_dir():
+            flag_dir = root / "usr/share/nixel/flags"
+            flag_dir.mkdir(parents=True, exist_ok=True)
+            for flag in sorted(flags.glob("*.png")):
+                shutil.copyfile(flag, flag_dir / flag.name)
+                (flag_dir / flag.name).chmod(0o644)
+        if installer:
+            payload = Path("os.img")
+            if not payload.is_file():
+                raise ValueError("os.img is required to build the installer image")
+            target = root / "usr/share/nixel/install.img"
+            shutil.copyfile(payload, target)
+            target.chmod(0o644)
+            (root / "etc/installer-mode").write_text("")
         (root / "etc/hostname").write_bytes(b"nixel\n")
         (root / "etc/os-release").write_bytes(b'NAME=NixelOS\nID=nixel\nPRETTY_NAME="NixelOS"\n')
         (root / "var/log/quark.log").write_text("")
@@ -222,7 +238,12 @@ if __name__ == "__main__":
         parser.add_argument("output", nargs="?", default="disk.img")
         parser.add_argument("-nogui", "--nogui", action="store_true",
                             help="omit WM and DM component manifests")
+        parser.add_argument("--installer", action="store_true",
+                            help="build an installer image with the os.img payload")
+        parser.add_argument("--size-mb", type=int,
+                            help="image size in MiB (default 50, or 128 for installer)")
         args = parser.parse_args()
-        main(args.output, nogui=args.nogui)
+        main(args.output, nogui=args.nogui, installer=args.installer,
+             size_mb=args.size_mb)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"Image creation failed: {error}")

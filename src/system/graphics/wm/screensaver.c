@@ -56,7 +56,7 @@ static uint32_t random_state = 0x9E3779B9u;
 static pipe_snake_t pipe_snakes[PIPE_SNAKES];
 static uint32_t* pipe_buffer;
 
-/* Q15 sine table, one entry per 1/64 turn. */
+
 static const int16_t pipe_sine[64] = {
     0, 3212, 6393, 9512, 12539, 15446, 18204, 20787,
     23170, 25329, 27245, 28898, 30273, 31356, 32137, 32609,
@@ -68,7 +68,7 @@ static const int16_t pipe_sine[64] = {
     -23170, -20787, -18204, -15446, -12539, -9512, -6393, -3212
 };
 
-/* 12 degree downward tilt, Q15. */
+
 #define PIPE_TILT_SIN 6812
 #define PIPE_TILT_COS 32048
 
@@ -149,7 +149,7 @@ static void pipe_add_segment(pipe_snake_t* snake) {
     int32_t ny = snake->y + (int32_t)pipe_dy[snake->dir] * PIPE_STEP;
     int32_t nz = snake->z + (int32_t)pipe_dz[snake->dir] * PIPE_STEP;
 
-    /* Most steps run straight; the rest turn 90 degrees. Never reverse. */
+    
     if ((random_u32() % 100u) < 34u || !pipe_inside(nx, ny, nz)) {
         uint8_t options[4];
         int option_count = 0;
@@ -183,12 +183,12 @@ static void pipe_add_segment(pipe_snake_t* snake) {
 
 static void pipe_seed(void) {
     static const uint32_t palette[PIPE_SNAKES] = {
-        0x00E8EBF4, /* white  */
-        0x00E8EBF4, /* white  */
-        0x0026C96A, /* green  */
-        0x00E6C227, /* yellow */
-        0x00E2453C, /* red    */
-        0x00E8EBF4  /* white  */
+        0x00E8EBF4, 
+        0x00E8EBF4, 
+        0x0026C96A, 
+        0x00E6C227, 
+        0x00E2453C, 
+        0x00E8EBF4  
     };
     uint64_t now = scheduler_clock();
     for (int i = 0; i < PIPE_SNAKES; i++) {
@@ -268,13 +268,10 @@ static int triangle(uint32_t value, int span) {
 }
 
 static int text_width(const char* text, int scale) {
-    int count = 0;
-    while (text[count]) count++;
-    return count * 16 * scale;
+    return text_utf8_length(text) * 16 * scale;
 }
 
-/* The 16 px font has no scaling support, so paint its glyph bits at an
- * integer scale straight into the backbuffer. */
+
 static void scaled_text(const char* text, int32_t x, int32_t y, int scale,
                         uint32_t color) {
     uint32_t* screen = display_get_backbuffer();
@@ -320,9 +317,7 @@ static void draw_background(void) {
 
 static void draw_hint(void) {
     const char* hint = "move the mouse or press a key";
-    int width = 0;
-    while (hint[width]) width++;
-    int32_t x = (SCREEN_WIDTH - width * 8) / 2;
+    int32_t x = (SCREEN_WIDTH - text_utf8_length(hint) * 8) / 2;
     if (x < 4) x = 4;
     draw_string(x, SCREEN_HEIGHT - 24, hint, 0x00333F5C);
 }
@@ -519,7 +514,7 @@ static void draw_pipes(uint64_t now_ns) {
         }
     }
 
-    /* Painter's algorithm: farthest segments first. */
+    
     for (int i = 1; i < count; i++) {
         pipe_projected_t key = items[i];
         int j = i - 1;

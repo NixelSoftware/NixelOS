@@ -51,6 +51,9 @@ typedef struct {
 } fs_install_target_t;
 const char* fs_install_probe(const char* name, fs_install_target_t* target);
 const char* fs_install_nixel(const fs_install_target_t* target, const char* image);
+const char* fs_install_nixel_at(const fs_install_target_t* target, const char* image,
+                                uint32_t start_lba, uint32_t sectors);
+extern volatile uint32_t fs_install_percent;
 
 int fs_mount_snapshot(fs_mount_info_t out[FS_MAX_MOUNTS]);
 /* Return NULL on success, otherwise an explanatory error. Root only. */

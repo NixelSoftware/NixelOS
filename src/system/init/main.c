@@ -1,6 +1,8 @@
 #include "nixinit.h"
 #include "../../kernel/drivers/serial.h"
 #include "../graphics/wm/desktop.h"
+#include "../graphics/installer/installer.h"
+#include "../i18n/i18n.h"
 
 #include "../../kernel/fs.h"
 #include "../../kernel/task.h"
@@ -95,6 +97,7 @@ volatile uint32_t cruz_session_stage;
 #endif
 
 void nixinit_session_task(void* arg) {
+    i18n_load();
 #if defined(BOARD_SMDK6410_CRUZ_FULL)
     cruz_session_stage = 1;
 #endif
@@ -128,6 +131,18 @@ void nixinit_session_task(void* arg) {
     if (have_wm && have_dm) {
 #if defined(BOARD_SMDK6410_CRUZ_FULL)
         cruz_session_stage = 4;
+#endif
+#ifndef NIXEL_ARM
+        if (installer_mode_enabled()) {
+            current_task->uid = 0;
+            current_task->gid = 0;
+            const char* home = "/root";
+            unsigned i = 0;
+            do { current_task->cwd[i] = home[i]; } while (home[i++]);
+            debug_print("[NIXINIT] Installer image, auto-login root\n");
+            desktop_service(arg);
+            return;
+        }
 #endif
         debug_print("[NIXINIT] Starting display manager\n");
         login_screen_task(arg);

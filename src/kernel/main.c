@@ -61,6 +61,7 @@ volatile int32_t cruz_login_pid = -1;
 #include "../system/loader/app_loader.h"
 #include "../system/graphics/session.h"
 #include "../system/graphics/widgets.h"
+#include "../system/graphics/installer/installer.h"
 #ifdef NIXEL_ARM
 #include "../system/graphics/wm/touchui.h"
 #endif
@@ -465,7 +466,9 @@ void desktop_service(void* arg) {
     cruz_desktop_stage = 3;
 #endif
 #ifndef NIXEL_ARM
-    if (terminal_launch() < 0) debug_print("[WM] Cannot create initial terminal\n");
+    if (installer_mode_enabled()) {
+        if (!installer_open()) debug_print("[WM] Cannot create installer window\n");
+    } else if (terminal_launch() < 0) debug_print("[WM] Cannot create initial terminal\n");
 #else
     if (!touchui_active() && terminal_launch() < 0)
         debug_print("[WM] Cannot create initial terminal\n");

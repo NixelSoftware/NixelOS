@@ -9,7 +9,7 @@
 
 extern const uint16_t univers85ebo_16[UNIVERS16_NUM_CHARS][16];
 
-void font1_draw_char_16(int32_t x, int32_t y, char c, uint32_t color);
+void font1_draw_char_16(int32_t x, int32_t y, uint32_t codepoint, uint32_t color);
 void font1_draw_string_16(int32_t x, int32_t y, const char* str, uint32_t color);
 
 #endif

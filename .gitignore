@@ -11,6 +11,8 @@ struct
 .audio-debug-config
 
 /src/include/os_version.h
+/src/include/locale_data.h
+/src/include/i18n_ids.h
 /documentation/linux-for-ref/*
 
 # Local Doom game data

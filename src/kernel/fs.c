@@ -777,8 +777,16 @@ static int install_write(uint32_t lba, uint8_t count, const uint8_t* data) {
         bytes_match(data, install_check, count * 512u);
 }
 
-const char* fs_install_nixel(const fs_install_target_t* target, const char* image) {
+volatile uint32_t fs_install_percent;
+
+#define INSTALL_STAGE2_SECTORS 8u
+
+static const char* install_nixel_impl(const fs_install_target_t* target,
+                                      const char* image,
+                                      uint32_t requested_start,
+                                      uint32_t requested_count) {
     MUTEX_GUARD(filesystem_mutex);
+    fs_install_percent = 0;
     if (user_uid() != USER_ROOT) return "root required";
     if (target->disk >= FS_DISK_COUNT || disk_is_mounted(target->disk))
         return "the boot disk or a mounted disk cannot be overwritten";
@@ -788,6 +796,7 @@ const char* fs_install_nixel(const fs_install_target_t* target, const char* imag
     const char* error = "source is not a supported bootable Nixel disk image";
     uint8_t boot_mbr[512] __attribute__((aligned(512)));
     uint8_t incomplete_mbr[512] __attribute__((aligned(512)));
+    uint8_t final_mbr[512] __attribute__((aligned(512)));
     uint32_t sectors = volumes[0].v_ready ? volumes[0].v_base + volumes[0].sector_count : 0;
     if (image) {
         int bytes = fs_read_file(image, 0, 0);
@@ -799,21 +808,24 @@ const char* fs_install_nixel(const fs_install_target_t* target, const char* imag
         goto done;
     for (unsigned partition = 1; partition < 4; partition++)
         if (boot_mbr[450 + partition * 16]) goto done;
-    uint32_t start = u32(boot_mbr + 454), count = u32(boot_mbr + 458);
-    if (start < 9 || start >= sectors || count < 8 || count > sectors - start ||
-        !install_read(image, start + 2, 2, install_data) ||
+    uint32_t source_start = u32(boot_mbr + 454);
+    uint32_t source_count = u32(boot_mbr + 458);
+    if (source_start < 9 || source_start >= sectors || source_count < 8 ||
+        source_count > sectors - source_start ||
+        !install_read(image, source_start + 2, 2, install_data) ||
         u16(install_data + 56) != 0xef53 || u16(install_data + 58) != 1 ||
         u32(install_data + 24) != 2 || !u32(install_data + 4) ||
-        u32(install_data + 4) > count / 8)
+        u32(install_data + 4) > source_count / 8)
         goto done;
-    sectors = start + count;
-    if (sectors > target->sectors) {
-        error = "target is too small for this image";
+
+    uint32_t target_start = requested_start ? requested_start : source_start;
+    uint32_t target_count = requested_count ? requested_count : source_count;
+    if (target_start < 9 || target_start >= target->sectors ||
+        target_count < source_count || target_count > target->sectors - target_start) {
+        error = "target partition layout is invalid or too small";
         goto done;
     }
 
-    /* Stage 2 matches the BIOS MBR against every disk, so each copy needs its
-     * own disk identity even when its source will remain attached. */
     uint32_t original_id = u32(boot_mbr + 440);
     if (kernel_entropy(0, boot_mbr + 440, 4) != 0) {
         error = "could not generate a unique disk identity";
@@ -824,6 +836,11 @@ const char* fs_install_nixel(const fs_install_target_t* target, const char* imag
         error = "disk identity collision; retry the installation";
         goto done;
     }
+
+    for (unsigned i = 0; i < sizeof(final_mbr); i++) final_mbr[i] = boot_mbr[i];
+    w32(final_mbr + 440, id);
+    w32(final_mbr + 454, target_start);
+    w32(final_mbr + 458, target_count);
 
     active_volume = &probe;
     if (!select_storage(target->disk) || probe.media_generation != target->media_generation ||
@@ -837,28 +854,37 @@ const char* fs_install_nixel(const fs_install_target_t* target, const char* imag
         goto done;
     }
 
-    /* Publish the boot sector last. Interrupted copies cannot masquerade as
-     * valid Nixel boot disks. The marker also detects changed target media. */
     zero(incomplete_mbr, sizeof(incomplete_mbr));
     w32(incomplete_mbr + 440, id);
     error = "target write or read-back failed; disk may be incomplete";
     if (!install_write(0, 1, incomplete_mbr)) goto done;
-    for (uint32_t lba = 1; lba < sectors;) {
+
+    if (!install_read(image, 1, INSTALL_STAGE2_SECTORS, install_data)) {
+        error = "source read failed; target is incomplete";
+        goto done;
+    }
+    active_volume = &probe;
+    if (!storage_read_sectors(0, 1, install_check) ||
+        !bytes_match(incomplete_mbr, install_check, 512) ||
+        !install_write(1, INSTALL_STAGE2_SECTORS, install_data)) goto done;
+
+    for (uint32_t done = 0; done < source_count;) {
         if (current_task && current_task->terminate_requested) {
             error = "installation cancelled; target is incomplete";
             goto done;
         }
-        uint32_t remaining = sectors - lba;
+        uint32_t remaining = source_count - done;
         uint8_t chunk = remaining > INSTALL_CHUNK_SECTORS ? INSTALL_CHUNK_SECTORS : remaining;
-        if (!install_read(image, lba, chunk, install_data)) {
+        if (!install_read(image, source_start + done, chunk, install_data)) {
             error = "source read failed; target is incomplete";
             goto done;
         }
         active_volume = &probe;
         if (!storage_read_sectors(0, 1, install_check) ||
             !bytes_match(incomplete_mbr, install_check, 512) ||
-            !install_write(lba, chunk, install_data)) goto done;
-        lba += chunk;
+            !install_write(target_start + done, chunk, install_data)) goto done;
+        done += chunk;
+        fs_install_percent = (uint32_t)((uint64_t)done * 100u / source_count);
         task_yield();
     }
     if (current_task && current_task->terminate_requested) {
@@ -867,12 +893,23 @@ const char* fs_install_nixel(const fs_install_target_t* target, const char* imag
     }
     if (!storage_read_sectors(0, 1, install_check) ||
         !bytes_match(incomplete_mbr, install_check, 512) ||
-        !install_write(0, 1, boot_mbr)) goto done;
+        !install_write(0, 1, final_mbr)) goto done;
     change_generation++;
+    fs_install_percent = 100;
     error = 0;
 done:
+    if (error) fs_install_percent = 0;
     active_volume = saved;
     return error;
+}
+
+const char* fs_install_nixel(const fs_install_target_t* target, const char* image) {
+    return install_nixel_impl(target, image, 0, 0);
+}
+
+const char* fs_install_nixel_at(const fs_install_target_t* target, const char* image,
+                                uint32_t start_lba, uint32_t sectors) {
+    return install_nixel_impl(target, image, start_lba, sectors);
 }
 
 int fs_mount_snapshot(fs_mount_info_t out[FS_MAX_MOUNTS]) {

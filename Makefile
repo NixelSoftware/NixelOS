@@ -40,6 +40,7 @@ endif
 NOGUI ?= 0
 ENABLE_OOBE ?= 0
 DEBUG_SUBSYSTEMS ?= 0
+LOCALE ?= en
 # Suppress audio HAL, driver, and audio syscall debug logs.
 NO_AUDIO_DEBUG ?= 1
 STARTUP_TRACE ?= 0
@@ -159,6 +160,7 @@ KERNEL_CORE_C := \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/settings/settings.c src/system/graphics/session.c \
+  src/system/graphics/installer/installer.c src/system/i18n/i18n.c \
   src/system/services/input/input.c src/system/services/audio/system_sound.c \
   src/system/services/audio/mixer.c src/system/loader/app_loader.c \
   src/kernel/syscall.c src/system/init/splash/startscreen.c \
@@ -261,6 +263,14 @@ test-virgl:
 
 src/include/os_version.h: FORCE_VERSION VERSION tools/generate_version.py
 	$(PYTHON) tools/generate_version.py
+
+.PHONY: FORCE_LOCALE
+FORCE_LOCALE:
+LOCALE_FILES := resources/locale/en.lang $(wildcard resources/locale/$(LOCALE).lang)
+src/include/locale_data.h src/include/i18n_ids.h: FORCE_LOCALE tools/build_locale.py $(LOCALE_FILES)
+	$(PYTHON) tools/build_locale.py --locale $(LOCALE) --output src/include/locale_data.h --ids-output src/include/i18n_ids.h
+src/system/i18n/i18n.o: src/include/locale_data.h src/include/i18n_ids.h
+src/system/graphics/installer/installer.o: src/include/i18n_ids.h
 
 src/system/shell/commands.o src/system/graphics/wm/start.o: src/include/os_version.h
 ifeq ($(ARCH),arm)
@@ -437,6 +447,12 @@ packages-arm: $(PACKAGE_ARM_BINS)
 test-packages:
 	$(PYTHON) tools/tests/test_nixpkg.py
 
+.PHONY: installer
+installer:
+	$(MAKE) os.img
+	$(MAKE) src/boot.bin src/boot_stage2.bin src/kernel/kernel.bin
+	$(PYTHON) mkext4.py installer.img --installer
+
 src/boot.bin: Makefile src/boot/boot.asm
 	$(NASM) -f bin src/boot/boot.asm -o $@
 
@@ -488,7 +504,7 @@ clean-build:
 # Everything generated, including ARM outputs. Kept out of clean-build, which
 # also runs after every os.img build.
 clean: clean-build
-	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); shutil.rmtree('dist', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
+	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); shutil.rmtree('dist', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new installer.img $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/include/locale_data.h src/include/i18n_ids.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
 
 src/kernel/net/broadcom/b44.o: src/kernel/net/broadcom/b44.h src/kernel/net/broadcom/b44_regs.h src/kernel/hal/net_types.h
 src/kernel/hal/net.o: src/kernel/net/broadcom/b44.h
@@ -894,6 +910,7 @@ ARM_CORE_SRC := \
   src/system/graphics/wm/desktop_wallpaper.c src/system/graphics/wm/start.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/session.c src/system/graphics/settings/settings.c \
+  src/system/i18n/i18n.c \
   src/system/graphics/terminal/terminal.c src/system/graphics/screenshot/screenshot.c \
   src/system/graphics/image/png.c src/system/graphics/fonts/univers85ebo_16.c \
   src/system/graphics/dialog/dialog.c src/system/graphics/dialog/shutdown.c \

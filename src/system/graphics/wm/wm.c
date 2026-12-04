@@ -182,10 +182,13 @@ typedef struct {
     int32_t width, height;
 } user_text_context_t;
 
-static void user_text_glyph(void* context, int32_t x, int32_t y, uint8_t ch) {
+static void user_text_glyph(void* context, int32_t x, int32_t y, uint32_t codepoint) {
     user_text_context_t* c = context;
+    uint32_t base = codepoint;
+    if (codepoint >= 128 && !font_decompose(codepoint, &base, 0, 0)) base = '?';
+    if (base >= 128) base = '?';
     for (int32_t row = 0; row < c->height; row++) {
-        uint8_t bits = font_8x8[ch][row * 8 / c->height];
+        uint8_t bits = font_8x8[base][row * 8 / c->height];
         for (int32_t col = 0; col < c->width; col++)
             if (bits & (0x80u >> (col * 8 / c->width)))
                 user_surface_set_pixel(c->slot, x + col, y + row, c->color);
@@ -2043,8 +2046,6 @@ void wm_poll(void) {
         startup_trace_event(TR_PHASE_OUT,TR_PHASE_INPUT,available,0);
         if (!available) break;
         startup_trace_event(TR_PHASE_IN,TR_PHASE_EVENT,event.type,0);
-        /* The screensaver eats the event that wakes it, so a double click or
-         * a queued button release cannot reach the window underneath. */
         if (!wake_swallow) {
             if (screensaver_active()) {
                 if (screensaver_can_dismiss(input_now)) {
@@ -2065,7 +2066,6 @@ void wm_poll(void) {
     if (keys || mouse) screensaver_touch_input();
     screensaver_poll(scheduler_clock());
     if (screensaver_active()) {
-        /* The animation owns the whole screen and changes every frame. */
         damage_full = 1;
         redraw_pending = 1;
     }

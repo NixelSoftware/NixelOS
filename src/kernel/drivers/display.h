@@ -25,7 +25,6 @@ void display_blit_rect(int32_t x, int32_t y, int32_t w, int32_t h);
 
 void display_put_pixel(int32_t x, int32_t y, uint32_t color);
 void display_fill_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color);
-/* Remove the software cursor from future presented frames. */
 void display_cursor_hide(void);
 
 uint32_t* display_get_backbuffer(void);
