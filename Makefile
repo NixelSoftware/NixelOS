@@ -19,13 +19,14 @@ QEMU_MEMORY ?= 512M
 QEMU_CPU ?= max
 QEMU_DHCP ?= 192.168.100.0/24,dhcpstart=192.168.100.227
 QEMU_FORWARD ?= ,hostfwd=tcp::2423-:8080,hostfwd=tcp::2121-:21,hostfwd=tcp::20000-:20000,hostfwd=tcp::2323-:2323
-QEMU_VGA ?= virtio
 QEMU_USB ?= -device piix3-usb-uhci,id=uhci -device usb-mouse,bus=uhci.0
 ifeq ($(UNAME_S),Darwin)
-QEMU_DISPLAY ?= cocoa,zoom-to-fit=on
+QEMU_DISPLAY ?= sdl
+QEMU_VGA ?= std
 QEMU_AUDIO_DRIVER ?= coreaudio
 else
 QEMU_DISPLAY ?= sdl,gl=off
+QEMU_VGA ?= virtio
 QEMU_AUDIO_DRIVER ?= sdl
 endif
 QEMU_AUDIO_FLAGS = -audiodev $(QEMU_AUDIO_DRIVER),id=audio0 -machine pcspk-audiodev=audio0
