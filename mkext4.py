@@ -25,7 +25,7 @@ BUNDLED_FILES = [
     "http_test.bin", "curl.bin", "browser.bin", "crash_debug.bin",
     "userhello.bin", "sound.bin", "oobe.bin", "setwall.bin",
     "pkg.bin", "syndig.bin", "resources/quark.cfg",
-    "pkg_arm.bin",
+    "pkg_arm.bin", "notepad.bin",
     "irc.bin", "mail.bin", "lspci.bin", "demo3d.bin", "glcube.bin", "glscene.bin", "doom.bin", "doom1.wad", "doom.wad", "doom2.wad",
     "resources/default_user.bmp", "resources/chess.bmp", "resources/twoballs.bmp",
     "resources/purpleaero.bmp", "resources/nixel.bmp", "resources/opsec.bmp", "resources/gem.bmp",
@@ -194,8 +194,9 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
             for keymap in sorted(keymaps.glob("*.kmap")):
                 shutil.copyfile(keymap, keymap_dir / keymap.name)
                 (keymap_dir / keymap.name).chmod(0o644)
-        if locale == "pt_BR" and (keymaps / "pt-br.kmap").is_file():
-            (root / "etc/keymap").write_text("pt-br")
+        keymap_name = "pt-br" if locale == "pt_BR" else "en-us"
+        if (keymaps / (keymap_name + ".kmap")).is_file():
+            (root / "etc/keymap").write_text(keymap_name)
             (root / "etc/keymap").chmod(0o644)
         if installer:
             payload = Path("os.img")

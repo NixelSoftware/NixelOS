@@ -123,12 +123,14 @@ int keyboard_load_layout(const char* name) {
 void keyboard_load_system(void) {
     char name[32];
     int size = fs_read_file("/etc/keymap", (uint8_t*)name, sizeof(name) - 1);
-    if (size <= 0) return;
-    name[size] = 0;
-    while (size > 0 && (name[size-1] == '\n' || name[size-1] == '\r' ||
-                        name[size-1] == ' ' || name[size-1] == '\t'))
-        name[--size] = 0;
-    if (size) keyboard_load_layout(name);
+    if (size > 0) {
+        name[size] = 0;
+        while (size > 0 && (name[size-1] == '\n' || name[size-1] == '\r' ||
+                            name[size-1] == ' ' || name[size-1] == '\t'))
+            name[--size] = 0;
+        if (size && keyboard_load_layout(name)) return;
+    }
+    keyboard_load_layout("en-us");
 }
 
 static void ps2_kbd_wait_write(void) {
