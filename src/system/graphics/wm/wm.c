@@ -1803,12 +1803,12 @@ static void handle_key_event(const os_input_event_t* event) {
 
     /* Feed every byte through modifier/prefix tracking, including special
      * keys whose raw scan code is forwarded to applications. */
-    char translated = wm_api->input.translate_scancode ?
+    uint32_t translated = wm_api->input.translate_scancode ?
         wm_api->input.translate_scancode(scancode) : 0;
-    char key = (scancode == 0x3C || scancode == 0x3D || scancode == 0x48 ||
-                scancode == 0x50 || scancode == 0x47 || scancode == 0x4F ||
-                scancode == 0x49 || scancode == 0x51 || scancode == 0x53 ||
-                scancode == 0x3F || scancode == 0x01) ? (char)scancode : translated;
+    uint32_t key = (scancode == 0x3C || scancode == 0x3D || scancode == 0x48 ||
+                    scancode == 0x50 || scancode == 0x47 || scancode == 0x4F ||
+                    scancode == 0x49 || scancode == 0x51 || scancode == 0x53 ||
+                    scancode == 0x3F || scancode == 0x01) ? scancode : translated;
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         Window* w = windows[i];
         if (!w) continue;
@@ -1826,7 +1826,28 @@ static void handle_key_event(const os_input_event_t* event) {
         window_context_leave(previous);
     }
     if (!key) return;
-    if (desktop_key(key)) { request_redraw(); return; }
+    if (key < 128 && desktop_key((char)key)) { request_redraw(); return; }
+    char utf8[4];
+    int utf8_length;
+    if (key < 0x80) {
+        utf8[0] = (char)key;
+        utf8_length = 1;
+    } else if (key < 0x800) {
+        utf8[0] = (char)(0xC0 | (key >> 6));
+        utf8[1] = (char)(0x80 | (key & 0x3F));
+        utf8_length = 2;
+    } else if (key < 0x10000) {
+        utf8[0] = (char)(0xE0 | (key >> 12));
+        utf8[1] = (char)(0x80 | ((key >> 6) & 0x3F));
+        utf8[2] = (char)(0x80 | (key & 0x3F));
+        utf8_length = 3;
+    } else {
+        utf8[0] = (char)(0xF0 | (key >> 18));
+        utf8[1] = (char)(0x80 | ((key >> 12) & 0x3F));
+        utf8[2] = (char)(0x80 | ((key >> 6) & 0x3F));
+        utf8[3] = (char)(0x80 | (key & 0x3F));
+        utf8_length = 4;
+    }
     for (int i = 0; i < WM_MAX_WINDOWS; i++) {
         Window* window = windows[i];
         if (!window) continue;
@@ -1834,21 +1855,22 @@ static void handle_key_event(const os_input_event_t* event) {
         if (window->visible && window->focused) {
             user_window_slot_t* user_slot = user_slot_for_window(window);
             if (user_slot) {
-                user_window_event_t queued = {0};
-                queued.type = USER_WINDOW_EVENT_KEY;
-                queued.key = (uint8_t)key;
-                user_window_enqueue(user_slot, &queued);
+                for (int byte = 0; byte < utf8_length; byte++) {
+                    user_window_event_t queued = {0};
+                    queued.type = USER_WINDOW_EVENT_KEY;
+                    queued.key = (uint8_t)utf8[byte];
+                    user_window_enqueue(user_slot, &queued);
+                }
             } else if (window->handle_key) {
                 font_text_scope_t scope = font_text_scope_begin(window_text_bounds(window));
-                window->handle_key(window, key);
+                for (int byte = 0; byte < utf8_length; byte++)
+                    window->handle_key(window, utf8[byte]);
                 font_text_scope_end(scope);
             } else {
                 window_context_leave(previous);
                 continue;
             }
             window_context_leave(previous);
-            /* An app repaints by presenting; a terminal key only changes its
-             * own window. Other kernel windows may change anything. */
             if (user_slot && user_slot->presented) return;
             if (!user_slot && terminal_for_window(window)) wm_invalidate_window(window);
             else request_redraw();

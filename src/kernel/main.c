@@ -359,6 +359,7 @@ static void kernel_initialize_input(void) {
     debug_subsystem_hex((uint32_t)kernel_api.graphics.put_pixel);
     debug_subsystem_print("\n");
     input_initialize(&kernel_api);
+    keyboard_load_system();
     desktop_trace_api("after input init");
     debug_subsystem_print("[INIT] put_pixel after input init: ");
     debug_subsystem_hex((uint32_t)kernel_api.graphics.put_pixel);

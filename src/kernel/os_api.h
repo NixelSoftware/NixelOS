@@ -74,7 +74,7 @@ typedef struct {
     uint8_t (*ps2_read_data)(void);
     void (*ps2_initialize_mouse)(void);
     int (*poll_input)(os_input_event_t* event);
-    char (*translate_scancode)(uint8_t scancode);
+    uint32_t (*translate_scancode)(uint8_t scancode);
     void (*move_cursor)(int32_t x, int32_t y, uint8_t fast_update);
 } os_input_api_t;
 

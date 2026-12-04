@@ -77,7 +77,7 @@ def stage_firmware(root, directories, source=Path("firmware")):
             raise ValueError(f"Firmware must be a regular file or directory: {path}")
 
 
-def main(output, nogui=False, installer=False, size_mb=None):
+def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
     total_mb = size_mb if size_mb else (128 if installer else DEFAULT_SIZE_MB)
     total_sectors = total_mb * 1024 * 1024 // SECTOR_SIZE
     missing = [tool for tool in ("mke2fs", "debugfs") if not shutil.which(tool)]
@@ -118,7 +118,7 @@ def main(output, nogui=False, installer=False, size_mb=None):
             "usr": (0, 0o755), "usr/bin": (0, 0o755), "usr/sbin": (0, 0o755),
             "usr/lib": (0, 0o755), "usr/lib/nixel": (0, 0o755), "usr/local": (0, 0o755),
             "usr/local/bin": (0, 0o755), "usr/share": (0, 0o755),
-            "usr/share/nixel": (0, 0o755), "usr/share/nixel/audio": (0, 0o755),
+            "usr/share/nixel": (0, 0o755), "usr/share/nixel/audio": (0, 0o755), "usr/share/nixel/keymaps": (0, 0o755),
             "usr/share/nixel/sdk": (0, 0o755),
             "usr/share/nixel/images": (0, 0o755), "usr/share/games": (0, 0o755),
             "usr/share/time": (0, 0o755),
@@ -187,6 +187,16 @@ def main(output, nogui=False, installer=False, size_mb=None):
             for flag in sorted(flags.glob("*.png")):
                 shutil.copyfile(flag, flag_dir / flag.name)
                 (flag_dir / flag.name).chmod(0o644)
+        keymaps = Path("resources/keymaps")
+        if keymaps.is_dir():
+            keymap_dir = root / "usr/share/nixel/keymaps"
+            keymap_dir.mkdir(parents=True, exist_ok=True)
+            for keymap in sorted(keymaps.glob("*.kmap")):
+                shutil.copyfile(keymap, keymap_dir / keymap.name)
+                (keymap_dir / keymap.name).chmod(0o644)
+        if locale == "pt_BR" and (keymaps / "pt-br.kmap").is_file():
+            (root / "etc/keymap").write_text("pt-br")
+            (root / "etc/keymap").chmod(0o644)
         if installer:
             payload = Path("os.img")
             if not payload.is_file():
@@ -242,8 +252,9 @@ if __name__ == "__main__":
                             help="build an installer image with the os.img payload")
         parser.add_argument("--size-mb", type=int,
                             help="image size in MiB (default 50, or 128 for installer)")
+        parser.add_argument("--locale", default="en")
         args = parser.parse_args()
         main(args.output, nogui=args.nogui, installer=args.installer,
-             size_mb=args.size_mb)
+             size_mb=args.size_mb, locale=args.locale)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"Image creation failed: {error}")

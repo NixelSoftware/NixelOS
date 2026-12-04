@@ -11,6 +11,7 @@
 #include "../loader/app_loader.h"
 #include "../graphics/terminal/terminal.h"
 #include "../../kernel/hal/video.h"
+#include "../../kernel/keyboard.h"
 
 static os_api_t* shell_api;
 #define shell_output (current_task->shell_output)
@@ -465,6 +466,41 @@ static int install_command(const char* command, int (*read_reply)(char*, uint32_
     return 1;
 }
 
+static int keymap_command(const char* command) {
+    if (!has_prefix(command, "keymap") || (command[6] && command[6] != ' ')) return 0;
+    const char* argument = command + 6;
+    while (*argument == ' ') argument++;
+    if (!*argument) {
+        char names[FS_MAX_FILES][FS_MAX_FILENAME];
+        int total = 0;
+        const char* directories[] = {"/usr/share/nixel/keymaps", "/usr/share/nixel"};
+        for (unsigned d = 0; d < sizeof(directories) / sizeof(directories[0]); d++) {
+            int count = fs_list_dir(directories[d], names);
+            for (int i = 0; i < count; i++) {
+                int length = 0;
+                while (names[i][length]) length++;
+                if (length < 6 || names[i][length-5] != '.' || names[i][length-4] != 'k' ||
+                    names[i][length-3] != 'm' || names[i][length-2] != 'a' ||
+                    names[i][length-1] != 'p') continue;
+                print(names[i]); print("\n"); total++;
+            }
+        }
+        if (!total) print("No keyboard layouts installed.\n");
+        return 1;
+    }
+    if (user_uid() != USER_ROOT) { print("keymap: root required; use sudo.\n"); return 1; }
+    char name[FS_MAX_FILENAME];
+    int length = 0;
+    while (argument[length] && argument[length] != ' ' && length < FS_MAX_FILENAME - 1) {
+        name[length] = argument[length]; length++;
+    }
+    name[length] = 0;
+    if (!keyboard_load_layout(name)) { print("keymap: layout not found or invalid.\n"); return 1; }
+    fs_write_file("/etc/keymap", (const uint8_t*)name, (uint32_t)length);
+    print("Keyboard layout: "); print(name); print("\n");
+    return 1;
+}
+
 static int account_command(const char* command) {
     if (has_prefix(command, "whoami") && !command[6]) {
         const user_t* u = user_by_id(user_uid());
@@ -584,6 +620,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
         }
         return;
     }
+    if (keymap_command(command)) return;
     if (account_command(command)) return;
     if (serial_output_command(command)) return;
     if (gpu_diag_command(command)) return;
@@ -618,6 +655,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
                     " view <file>     Open in Viewer\n"
                     " ping <host>     Ping an IPv4 address or DNS hostname\n"
                     " ifconfig        Show network configuration\n"
+                    " keymap [name]   List or select an installed keyboard layout\n"
                     " netdev          Show detected network hardware\n"
                     " wifid-status    Show Wi-Fi state and diagnostics\n"
                     " wifi-probe      Probe the SDIO Wi-Fi card\n"

@@ -18,8 +18,13 @@ void font_text_scope_end(font_text_scope_t previous) {
     text_bounds = previous.bounds; text_bounds_active = previous.active;
 }
 
-enum { ACCENT_ACUTE = 1, ACCENT_GRAVE, ACCENT_CIRCUMFLEX, ACCENT_TILDE,
-       ACCENT_DIAERESIS, ACCENT_CEDILLA, ACCENT_RING };
+#define ACCENT_ACUTE FONT_ACCENT_ACUTE
+#define ACCENT_GRAVE FONT_ACCENT_GRAVE
+#define ACCENT_CIRCUMFLEX FONT_ACCENT_CIRCUMFLEX
+#define ACCENT_TILDE FONT_ACCENT_TILDE
+#define ACCENT_DIAERESIS FONT_ACCENT_DIAERESIS
+#define ACCENT_CEDILLA FONT_ACCENT_CEDILLA
+#define ACCENT_RING FONT_ACCENT_RING
 
 static const uint8_t accent_bits[7][8] = {
     {0x30, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
@@ -76,6 +81,14 @@ int font_decompose(uint32_t codepoint, uint32_t* base, uint8_t* mark, uint8_t* b
         if (mark) *mark = accent_map[i].mark;
         if (below) *below = accent_map[i].below;
         return 1;
+    }
+    return 0;
+}
+
+uint32_t font_compose(uint32_t base, uint8_t mark) {
+    for (unsigned i = 0; i < sizeof(accent_map) / sizeof(accent_map[0]); i++) {
+        if (accent_map[i].base == base && accent_map[i].mark == mark)
+            return accent_map[i].codepoint;
     }
     return 0;
 }
