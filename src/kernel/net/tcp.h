@@ -4,7 +4,7 @@
 #include "../types.h"
 
 #define TCP_PROTOCOL 6
-#define TCP_MAX_SOCKETS 32
+#define TCP_MAX_SOCKETS 128
 #define TCP_MAX_PAYLOAD 1448
 
 typedef enum {
