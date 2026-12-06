@@ -10,7 +10,7 @@
 #include "../graphics/dialog/crash_dialog.h"
 #include "../graphics/wm/wm.h"
 
-#define APP_LOAD_LIMIT   1048576u
+#define APP_LOAD_LIMIT   0x00300000u
 #define APP_BSS_LIMIT    0x00FF0000u
 #define APP_ARGUMENT_MAX 256u
 #define APP_INSTANCE_MAX 8
@@ -108,6 +108,8 @@ static int app_instance_reserve(void) {
 
 static int read_candidate(os_api_t* api, const char* path) {
     if (!fs_access(path, FS_ACCESS_READ | FS_ACCESS_EXEC)) return -1;
+    int size = api->fs.read(path, 0, 0);
+    if (size <= 0 || size > (int)APP_LOAD_LIMIT) return -1;
     return api->fs.read(path, (uint8_t*)APP_VIRTUAL_BASE, APP_LOAD_LIMIT);
 }
 
