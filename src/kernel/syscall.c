@@ -14,6 +14,8 @@
 #include "drivers/pci.h"
 #include "drivers/floppy.h"
 #include "drivers/rtc.h"
+#include "drivers/display.h"
+#include "../system/services/input/input.h"
 #include "emergency.h"
 #include "clipboard.h"
 #include "keyboard.h"
@@ -1176,6 +1178,85 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
                 : (request->reply_tick - request->started_tick) * 10u;
             sc->result = request->timed_out ? 2u : 1u;
             request->active = 0;
+            return;
+        }
+        case SYS_SCREEN_INFO: {
+            uint32_t output_address = sc->arg[0];
+            if (!user_writable(output_address, sizeof(user_screen_info_t))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            user_screen_info_t* info = (user_screen_info_t*)output_address;
+            info->width = (uint32_t)SCREEN_WIDTH;
+            info->height = (uint32_t)SCREEN_HEIGHT;
+            sc->result = 0;
+            return;
+        }
+        case SYS_SCREEN_READ: {
+            uint32_t rect_address = sc->arg[0];
+            uint32_t output_address = sc->arg[1];
+            uint32_t capacity = sc->arg[2];
+            if (!user_readable(rect_address, sizeof(user_screen_rect_t))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            user_screen_rect_t rect = *(const user_screen_rect_t*)rect_address;
+            if (!rect.width || !rect.height ||
+                rect.x >= (uint32_t)SCREEN_WIDTH ||
+                rect.y >= (uint32_t)SCREEN_HEIGHT) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            uint32_t width = rect.width;
+            uint32_t height = rect.height;
+            if (width > (uint32_t)SCREEN_WIDTH - rect.x)
+                width = (uint32_t)SCREEN_WIDTH - rect.x;
+            if (height > (uint32_t)SCREEN_HEIGHT - rect.y)
+                height = (uint32_t)SCREEN_HEIGHT - rect.y;
+            uint32_t bytes = width * height * 4u;
+            if (bytes > capacity || !user_writable(output_address, bytes)) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            const uint32_t* backbuffer = display_get_backbuffer();
+            if (!backbuffer) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            uint32_t* output = (uint32_t*)output_address;
+            for (uint32_t row = 0; row < height; row++) {
+                const uint32_t* source = backbuffer +
+                    (rect.y + row) * (uint32_t)SCREEN_WIDTH + rect.x;
+                uint32_t* destination = output + row * width;
+                for (uint32_t col = 0; col < width; col++)
+                    destination[col] = source[col];
+            }
+            sc->result = bytes;
+            return;
+        }
+        case SYS_INPUT_INJECT: {
+            uint32_t event_address = sc->arg[0];
+            if (!user_readable(event_address, sizeof(user_input_event_t))) {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            const user_input_event_t* input =
+                (const user_input_event_t*)event_address;
+            os_input_event_t event = {0};
+            if (input->type == USER_INPUT_KEY) {
+                event.type = OS_INPUT_KEY;
+                event.scancode = (uint8_t)input->scancode;
+            } else if (input->type == USER_INPUT_MOUSE_ABS) {
+                event.type = OS_INPUT_MOUSE_ABS;
+                event.mouse_x = input->x;
+                event.mouse_y = input->y;
+                event.mouse_buttons = (uint8_t)input->buttons;
+            } else {
+                sc->result = (uint32_t)-1;
+                return;
+            }
+            input_enqueue_event(&event);
+            sc->result = 1;
             return;
         }
         default:

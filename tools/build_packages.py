@@ -28,6 +28,9 @@ PACKAGES = (
     ("hexview", "1.0.0", "Hex viewer", {
         "x86": [("hexview.bin", "/usr/bin/hexview.bin", 0o755)],
     }),
+    ("vncserver", "1.0.0", "VNC server for the NixelOS desktop", {
+        "x86": [("vncserver.bin", "/usr/bin/vncserver.bin", 0o755)],
+    }),
 )
 
 

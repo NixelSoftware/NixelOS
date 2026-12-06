@@ -88,7 +88,10 @@ enum {
     SYS_FILE_OPEN_RESULT = 70,
     SYS_FILE_OPEN_POLL = 71,
     SYS_FILE_OPEN_CANCEL = 72,
-    SYS_PANIC_TEST = 73 /* UID 0, testing only: EBX mode 0 null #PF, 1 #DE, 2 #UD, 3 emergency_panic */
+    SYS_PANIC_TEST = 73, /* UID 0, testing only: EBX mode 0 null #PF, 1 #DE, 2 #UD, 3 emergency_panic */
+    SYS_SCREEN_INFO = 74,
+    SYS_SCREEN_READ = 75,
+    SYS_INPUT_INJECT = 76
 };
 
 #define USER_KEY_SHIFT 1u
@@ -358,6 +361,40 @@ static inline int32_t sys_window_present(uint32_t handle) {
 
 static inline int32_t sys_window_close(uint32_t handle) {
     return (int32_t)arch_syscall((uint32_t)((uint32_t)SYS_WINDOW_CLOSE), (uint32_t)(handle), 0, 0, 0);
+}
+
+typedef struct {
+    uint32_t width, height;
+} user_screen_info_t;
+
+typedef struct {
+    uint32_t x, y, width, height;
+} user_screen_rect_t;
+
+enum {
+    USER_INPUT_KEY = 1,
+    USER_INPUT_MOUSE_ABS = 2
+};
+
+typedef struct {
+    uint32_t type;
+    uint32_t scancode;
+    int32_t x, y;
+    uint32_t buttons;
+} user_input_event_t;
+
+static inline int32_t sys_screen_info(user_screen_info_t* out) {
+    return (int32_t)arch_syscall((uint32_t)SYS_SCREEN_INFO, (uint32_t)out, 0, 0, 0);
+}
+
+static inline int32_t sys_screen_read(const user_screen_rect_t* rect, void* output,
+                                      uint32_t capacity) {
+    return (int32_t)arch_syscall((uint32_t)SYS_SCREEN_READ, (uint32_t)rect,
+                                 (uint32_t)output, capacity, 0);
+}
+
+static inline int32_t sys_input_inject(const user_input_event_t* event) {
+    return (int32_t)arch_syscall((uint32_t)SYS_INPUT_INJECT, (uint32_t)event, 0, 0, 0);
 }
 
 static inline int32_t sys_tcp_listen(uint16_t local_port) {

@@ -9,7 +9,7 @@ X86_MK := Makefile mk/x86.mk
 STANDARD_APPS := files mines calc notepad floppy_debug ping netdiag http_test curl \
                  crash_debug shutdown userhello sound oobe sysdiag reboot setwall \
                  lspci demo3d irc telnetd taskmgr tunnel ncc designer camera pkg panictest
-PACKAGE_APPS := chess hexview
+PACKAGE_APPS := chess hexview vncserver
 APPS := $(STANDARD_APPS) syndig qksrv qkftp glcube glscene
 APP_BINS := $(addsuffix .bin,$(APPS)) browser.bin mail.bin sdkhost.bin
 # Compiler support routines (memcpy/memset/memmove/memcmp) for freestanding apps.

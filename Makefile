@@ -153,7 +153,7 @@ packages-arm: $(PACKAGE_ARM_BINS)
 # --------------------------------------------------------------------------
 # Intermediate objects only; runs automatically after every os.img build.
 clean-build:
-	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_cd.bin'),Path('src/boot_stage2.bin'),Path('src/floppy_boot.bin'),Path('src/floppy_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) chess hexview doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
+	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_cd.bin'),Path('src/boot_stage2.bin'),Path('src/floppy_boot.bin'),Path('src/floppy_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) chess hexview vncserver doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
 
 # Everything generated, including ARM outputs.
 clean: clean-build
