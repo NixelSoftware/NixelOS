@@ -12,8 +12,11 @@ static ata_channel_t channels[ATA_DRIVE_COUNT / 2] = {
 static unsigned channel_count = 2;
 static int controllers_scanned;
 static uint8_t drive_state[ATA_DRIVE_COUNT];
+static uint8_t drive_is_atapi[ATA_DRIVE_COUNT];
 static uint32_t drive_sectors[ATA_DRIVE_COUNT];
+static uint32_t drive_block_size[ATA_DRIVE_COUNT];
 static unsigned ata_drive;
+static uint8_t atapi_block[2048] __attribute__((aligned(16)));
 
 static uint32_t irq_save(void) { return arch_irq_save(); }
 static void irq_restore(uint32_t flags) { arch_irq_restore(flags); }
@@ -79,6 +82,11 @@ static int ata_selected;
 
 #define ATA_CMD_READ_PIO   0x20
 #define ATA_CMD_WRITE_PIO  0x30
+#define ATA_CMD_PACKET     0xA0
+#define ATA_CMD_IDENTIFY_PACKET 0xA1
+
+#define ATAPI_BLOCK_MAX 2048u
+#define ATAPI_READ_BLOCKS 16u
 
 /* Early boot has IRQs disabled and the PIT in mode 3 at 100 Hz.
  * Accumulate its latched phase (mode 3 decrements by two) instead of using
@@ -135,6 +143,107 @@ static void ata_delay_400ns(void) {
     inb(ata_control);
 }
 
+static uint32_t atapi_be32(const uint8_t* p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | p[3];
+}
+
+static int atapi_packet(const uint8_t* cdb, uint8_t* data, uint32_t bytes) {
+    uint16_t limit = bytes > 0xFFFFu ? 0xFFFFu : (uint16_t)bytes;
+    outb(ATA_FEATURES, 0);
+    outb(ATA_SECTOR_COUNT, 0);
+    outb(ATA_LBA_LOW, 0);
+    outb(ATA_LBA_MID, (uint8_t)limit);
+    outb(ATA_LBA_HIGH, (uint8_t)(limit >> 8));
+    outb(ATA_COMMAND, ATA_CMD_PACKET);
+    if (!ata_wait(1, 100)) return 0;
+
+    const uint16_t* command = (const uint16_t*)cdb;
+    for (unsigned i = 0; i < 6; i++) outw(ATA_DATA, command[i]);
+
+    if (!ata_wait(1, 5000)) return 0;
+    uint16_t* words = (uint16_t*)data;
+    for (uint32_t i = 0; i < (bytes + 1) / 2; i++) words[i] = inw(ATA_DATA);
+    ata_delay_400ns();
+    return ata_wait(2, 5000);
+}
+
+static int atapi_identify(unsigned drive) {
+    outb(ATA_SECTOR_COUNT, 0);
+    outb(ATA_LBA_LOW, 0);
+    outb(ATA_LBA_MID, 0);
+    outb(ATA_LBA_HIGH, 0);
+    outb(ATA_COMMAND, ATA_CMD_IDENTIFY_PACKET);
+    ata_delay_400ns();
+    if (!ata_wait(1, 100)) return 0;
+    for (unsigned i = 0; i < 256; i++) (void)inw(ATA_DATA);
+    ata_delay_400ns();
+    if (!ata_wait(2, 100)) return 0;
+
+    uint8_t cdb[12] = {0};
+    uint8_t capacity[8];
+    cdb[0] = 0x25;
+    if (!atapi_packet(cdb, capacity, sizeof(capacity))) return 0;
+
+    uint32_t last_block = atapi_be32(capacity);
+    uint32_t size = atapi_be32(capacity + 4);
+    if (last_block == 0xFFFFFFFFu || !size || size > ATAPI_BLOCK_MAX ||
+        (size & 511u)) return 0;
+    uint32_t blocks = last_block + 1;
+    drive_block_size[drive] = size;
+    drive_sectors[drive] = blocks * (size / 512u);
+    return 1;
+}
+
+static int atapi_read_blocks(uint32_t block, uint16_t count, uint8_t* buffer) {
+    uint8_t cdb[12] = {0};
+    cdb[0] = 0x28;
+    cdb[2] = (uint8_t)(block >> 24);
+    cdb[3] = (uint8_t)(block >> 16);
+    cdb[4] = (uint8_t)(block >> 8);
+    cdb[5] = (uint8_t)block;
+    cdb[7] = (uint8_t)(count >> 8);
+    cdb[8] = (uint8_t)count;
+    return atapi_packet(cdb, buffer, (uint32_t)count * drive_block_size[ata_drive]);
+}
+
+static int atapi_read_sectors(uint32_t lba, uint8_t count, uint8_t* buffer) {
+    if (!ata_selected || !drive_is_atapi[ata_drive] || !count) return 0;
+    uint32_t size = drive_block_size[ata_drive];
+    if (!size) return 0;
+    if (lba >= drive_sectors[ata_drive] || count > drive_sectors[ata_drive] - lba) return 0;
+
+    uint64_t offset = (uint64_t)lba * 512u;
+    uint32_t bytes = (uint32_t)count * 512u;
+    uint8_t* out = buffer;
+    while (bytes) {
+        uint32_t block = (uint32_t)(offset / size);
+        uint32_t within = (uint32_t)(offset % size);
+        if (!within && bytes >= size) {
+            uint32_t blocks = bytes / size;
+            if (blocks > ATAPI_READ_BLOCKS) blocks = ATAPI_READ_BLOCKS;
+            if (!atapi_read_blocks(block, (uint16_t)blocks, out)) return 0;
+            uint32_t done = blocks * size;
+            out += done;
+            bytes -= done;
+            offset += done;
+            continue;
+        }
+        if (!atapi_read_blocks(block, 1, atapi_block)) return 0;
+        uint32_t chunk = size - within;
+        if (chunk > bytes) chunk = bytes;
+        for (uint32_t i = 0; i < chunk; i++) out[i] = atapi_block[within + i];
+        out += chunk;
+        bytes -= chunk;
+        offset += chunk;
+    }
+    return 1;
+}
+
+int ata_is_atapi(unsigned drive) {
+    return drive < ATA_DRIVE_COUNT && drive_is_atapi[drive];
+}
+
 int ata_select_drive(unsigned drive) {
     MUTEX_GUARD(filesystem_mutex);
     ata_selected = 0;
@@ -161,11 +270,30 @@ int ata_select_drive(unsigned drive) {
 
     /* Wait up to 50ms for BSY to clear on drive select */
     if (!ata_wait(3, 50)) {
+        debug_print("[ATA] select timeout on "); debug_hex(drive); debug_print("\n");
         drive_state[drive] = 2;
         return 0;
     }
 
     if (!drive_state[drive]) {
+        uint8_t signature_mid = inb(ATA_LBA_MID);
+        uint8_t signature_high = inb(ATA_LBA_HIGH);
+        if (signature_mid == 0x14 && signature_high == 0xEB) {
+            if (!atapi_identify(drive)) {
+                drive_state[drive] = 2;
+                debug_print("[ATAPI] Optical drive did not identify.\n");
+                return 0;
+            }
+            drive_is_atapi[drive] = 1;
+            drive_state[drive] = 1;
+            debug_print("[ATAPI] Drive "); debug_hex(drive);
+            debug_print(" at I/O "); debug_hex(ata_base);
+            debug_print(", sectors: "); debug_hex(drive_sectors[drive]);
+            debug_print("\n");
+            ata_selected = 1;
+            return 1;
+        }
+
         uint16_t identify[256];
         outb(ATA_SECTOR_COUNT, 0);
         outb(ATA_LBA_LOW, 0);
@@ -175,32 +303,45 @@ int ata_select_drive(unsigned drive) {
         ata_delay_400ns();
 
         /* Give drive up to 100ms to assert DRQ for IDENTIFY data */
-        if (!ata_wait(1, 100)) {
-            drive_state[drive] = 2;
-            return 0;
+        if (ata_wait(1, 100)) {
+            for (unsigned i = 0; i < 256; i++) identify[i] = inw(ATA_DATA);
+            ata_delay_400ns();
+
+            /* Verify completion and LBA support */
+            if (!ata_wait(2, 100) || !(identify[49] & (1u << 9)) ||
+                ((identify[106] & 0xD000) == 0x5000 &&
+                 (identify[117] != 256 || identify[118]))) {
+                drive_state[drive] = 2;
+                debug_print("[ATA] Unsupported disk (requires LBA and 512-byte sectors).\n");
+                return 0;
+            }
+
+            drive_sectors[drive] = identify[60] | ((uint32_t)identify[61] << 16);
+            if (!drive_sectors[drive]) {
+                drive_state[drive] = 2;
+                return 0;
+            }
+
+            drive_state[drive] = 1;
+            debug_print("[ATA] Disk "); debug_hex(drive);
+            debug_print(" at I/O "); debug_hex(ata_base); debug_print("\n");
+            ata_selected = 1;
+            return 1;
         }
 
-        for (unsigned i = 0; i < 256; i++) identify[i] = inw(ATA_DATA);
-        ata_delay_400ns();
-
-        /* Verify completion and LBA support */
-        if (!ata_wait(2, 100) || !(identify[49] & (1u << 9)) ||
-            ((identify[106] & 0xD000) == 0x5000 &&
-             (identify[117] != 256 || identify[118]))) {
-            drive_state[drive] = 2;
-            debug_print("[ATA] Unsupported disk (requires LBA and 512-byte sectors).\n");
-            return 0;
+        if (atapi_identify(drive)) {
+            drive_is_atapi[drive] = 1;
+            drive_state[drive] = 1;
+            debug_print("[ATAPI] Drive "); debug_hex(drive);
+            debug_print(" at I/O "); debug_hex(ata_base);
+            debug_print(", sectors: "); debug_hex(drive_sectors[drive]);
+            debug_print("\n");
+            ata_selected = 1;
+            return 1;
         }
 
-        drive_sectors[drive] = identify[60] | ((uint32_t)identify[61] << 16);
-        if (!drive_sectors[drive]) {
-            drive_state[drive] = 2;
-            return 0;
-        }
-
-        drive_state[drive] = 1;
-        debug_print("[ATA] Disk "); debug_hex(drive);
-        debug_print(" at I/O "); debug_hex(ata_base); debug_print("\n");
+        drive_state[drive] = 2;
+        return 0;
     }
 
     ata_selected = 1;
@@ -224,6 +365,8 @@ static int ata_prepare(uint32_t lba, uint8_t sector_count) {
 
 int ata_read_sectors(uint32_t lba, uint8_t sector_count, uint8_t* buffer) {
     MUTEX_GUARD(filesystem_mutex);
+    if (ata_selected && drive_is_atapi[ata_drive])
+        return atapi_read_sectors(lba, sector_count, buffer);
     if (!ata_prepare(lba, sector_count)) return 0;
     outb(ATA_FEATURES, 0x00);
     outb(ATA_SECTOR_COUNT, sector_count);
@@ -246,6 +389,7 @@ int ata_read_sectors(uint32_t lba, uint8_t sector_count, uint8_t* buffer) {
 
 int ata_write_sectors(uint32_t lba, uint8_t sector_count, const uint8_t* buffer) {
     MUTEX_GUARD(filesystem_mutex);
+    if (ata_selected && drive_is_atapi[ata_drive]) return 0;
     if (!ata_prepare(lba, sector_count)) return 0;
     outb(ATA_FEATURES, 0x00);
     outb(ATA_SECTOR_COUNT, sector_count);

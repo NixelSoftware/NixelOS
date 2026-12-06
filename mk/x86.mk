@@ -58,8 +58,9 @@ else
   QEMU_ACCEL_FLAGS := -accel $(QEMU_ACCEL)
 endif
 
-QEMU_X86_MACHINE = $(QEMU_ACCEL_FLAGS) -cpu $(QEMU_CPU) -smp 1 -m $(QEMU_MEMORY) $(QEMU_DRIVE) \
+QEMU_X86_BASE = $(QEMU_ACCEL_FLAGS) -cpu $(QEMU_CPU) -smp 1 -m $(QEMU_MEMORY) \
   -netdev user,id=net0,net=$(QEMU_DHCP)$(QEMU_FORWARD) -device $(QEMU_NETCARD),netdev=net0
+QEMU_X86_MACHINE = $(QEMU_X86_BASE) $(QEMU_DRIVE)
 QEMU_X86_DEVICES = $(QEMU_AUDIO_FLAGS) -device sb16,audiodev=audio0 $(QEMU_OPL_FLAGS) \
   -serial stdio -rtc base=utc $(QEMU_USB) $(QEMU_EXTRA)
 
@@ -69,6 +70,14 @@ run: os.img
 
 run-3d: os.img
 	$(QEMU) $(QEMU_X86_MACHINE) -device virtio-vga-gl -display $(QEMU_DISPLAY_3D) $(QEMU_X86_DEVICES)
+
+ISO_IMAGE ?= installer.iso
+QEMU_ISO_TARGET ?= installer-target.img
+.PHONY: run-iso
+run-iso: $(ISO_IMAGE)
+	$(PYTHON) -c "from pathlib import Path; p=Path('$(QEMU_ISO_TARGET)'); p.exists() or open(str(p),'wb').truncate(128*1024*1024)"
+	$(QEMU) $(QEMU_X86_BASE) -drive file=$(QEMU_ISO_TARGET),format=raw,index=0,media=disk \
+	  -cdrom $(ISO_IMAGE) -boot d -vga $(QEMU_VGA) -display $(QEMU_DISPLAY) $(QEMU_X86_DEVICES)
 
 # --------------------------------------------------------------------------
 # Compiler flags and generic rules
@@ -228,6 +237,9 @@ endif
 src/boot.bin: $(X86_MK) src/boot/boot.asm
 	$(NASM) -f bin src/boot/boot.asm -o $@
 
+src/boot_cd.bin: $(X86_MK) src/boot/boot_cd.asm
+	$(NASM) -f bin src/boot/boot_cd.asm -o $@
+
 src/boot_stage2.bin: $(X86_MK) .boot-config src/boot/boot_stage2.asm src/kernel/kernel.bin tools/build_boot_stage2.py tools/disk_layout.py
 	$(PYTHON) tools/build_boot_stage2.py --nasm "$(NASM)" --boot-timeout $(BOOT_TIMEOUT) --bootargs="$(BOOTARGS)"
 
@@ -246,11 +258,18 @@ os.img: .gui-config firmware $(FIRMWARE_INPUTS) $(DOOM_WADS) $(RESOURCE_AUDIO) $
 	$(PYTHON) -c "from pathlib import Path; Path('os.img.new').replace('os.img')"
 	$(MAKE) clean-build
 
-.PHONY: installer
-installer:
-	$(MAKE) os.img
+.PHONY: installer installer-cd iso
+installer: installer.img
+
+installer.img: $(X86_MK) os.img $(IMAGE_TOOLS)
 	$(MAKE) src/boot.bin src/boot_stage2.bin src/kernel/kernel.bin
 	$(PYTHON) mkext4.py installer.img --installer --locale "$(LOCALE)"
+
+installer-cd iso: $(ISO_IMAGE)
+
+$(ISO_IMAGE): $(X86_MK) installer.img tools/mkiso.py
+	$(MAKE) src/boot_cd.bin
+	$(PYTHON) tools/mkiso.py --image installer.img --boot src/boot_cd.bin --output $@
 
 # --------------------------------------------------------------------------
 # User apps

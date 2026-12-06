@@ -153,17 +153,19 @@ packages-arm: $(PACKAGE_ARM_BINS)
 # --------------------------------------------------------------------------
 # Intermediate objects only; runs automatically after every os.img build.
 clean-build:
-	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) chess hexview doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
+	$(PYTHON) -c "from pathlib import Path; pats=('*.o','*.tmp'); [p.unlink() for pat in pats for p in Path('.').rglob(pat) if p.is_file()]; [p.unlink(missing_ok=True) for p in [Path('src/boot.bin'),Path('src/boot_cd.bin'),Path('src/boot_stage2.bin'),Path('src/kernel/kernel.bin')]+[Path(f'{a}.bin') for a in '$(STANDARD_APPS) chess hexview doom syndig browser fastfetch mail sdkhost glcube glscene'.split()]]"
 
 # Everything generated, including ARM outputs.
 clean: clean-build
-	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); shutil.rmtree('dist', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new installer.img $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/include/locale_data.h src/include/i18n_ids.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
+	$(PYTHON) -c "import shutil; from pathlib import Path; shutil.rmtree('build', ignore_errors=True); shutil.rmtree('dist', ignore_errors=True); [Path(p).unlink(missing_ok=True) for p in 'os.img os.img.new installer.img $(ISO_IMAGE) installer-target.img $(APP_BINS) $(ARM_APP_BINS) src/include/os_version.h src/include/locale_data.h src/include/i18n_ids.h src/apps/chess/piece_assets.h $(addprefix $(WIFI_SECURITY_DIR)/,wpa2.d ccmp.d handshake.d wolf_aes.d wolf_sha256.d)'.split()]"
 
 help:
 	@echo "Common targets:"
 	@echo "  all (default)      os.img for ARCH=i386, arm-kernel for ARCH=arm"
 	@echo "  run, run-3d        boot os.img in QEMU (x86)"
 	@echo "  installer          build installer.img"
+	@echo "  installer-cd       build a bootable El Torito installer CD"
+	@echo "  run-iso            boot the installer CD with a blank target disk"
 	@echo "  run-arm[-gui]      boot the ARM virt kernel in QEMU (ARCH=arm)"
 	@echo "  arm-apps           build the *_arm.bin user apps"
 	@echo "  packages[-x86|-arm], sdk, doom-data"

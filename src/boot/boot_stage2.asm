@@ -29,7 +29,7 @@ stage2_entry:
     ; Legacy CHS fallback for the boot-volume snapshot.
     xor ax, ax
     mov es, ax
-    mov bx, 0x6004
+    mov bx, 0x6200
     mov ax, 0x0201
     mov ch, 0
     mov cl, 1
@@ -38,6 +38,17 @@ stage2_entry:
     int 0x13
     jc .volume_done
 .volume_loaded:
+    push ds
+    push es
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov si, 0x6200
+    mov di, 0x6004
+    mov cx, 256
+    rep movsw
+    pop es
+    pop ds
     mov dword [0x6000], 0x5642584E ; "NXBV"
 .volume_done:
     call boot_menu
@@ -513,7 +524,7 @@ align 4
 dap_volume:
     db 0x10, 0
     dw 1
-    dw 0x6004, 0
+    dw 0x6200, 0
     dq 0
 
 dap_chunk:
@@ -526,6 +537,7 @@ k_seg:
 k_lba:
     dq 0
 partition_lba dd 0
+cd_mode       db 0
 inode_table dd 0
 kernel_size dd 0
 logical_block dd 0
@@ -549,6 +561,27 @@ load_ext4_kernel:
     add eax, 2
     mov word [dap_chunk + 2], 2
     call read_scratch
+    cmp word [0x2038], 0xEF53
+    je .superblock_ready
+    mov eax, [partition_lba]
+    shr eax, 2
+    mov word [dap_chunk + 2], 1
+    call read_scratch
+    push ds
+    push es
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov si, 0x2400
+    mov di, 0x2000
+    mov cx, 512
+    rep movsw
+    pop es
+    pop ds
+    cmp word [0x2038], 0xEF53
+    jne fs_error
+    mov byte [cd_mode], 1
+.superblock_ready:
     cmp word [0x2038], 0xEF53
     jne fs_error
     cmp dword [0x2018], 2
@@ -786,10 +819,22 @@ read_block:
     ; One 4 KiB filesystem block into low-memory scratch.
     cmp eax, (0xFFFFFFFF - 2048) / 8
     ja fs_error
+    cmp byte [cd_mode], 0
+    jne .optical
     shl eax, 3
     add eax, [partition_lba]
     jc fs_error
     mov word [dap_chunk + 2], 8
+    jmp read_scratch
+.optical:
+    shl eax, 1
+    push ebx
+    mov ebx, [partition_lba]
+    shr ebx, 2
+    add eax, ebx
+    pop ebx
+    jc fs_error
+    mov word [dap_chunk + 2], 2
 read_scratch:
     mov [k_lba], eax
     mov word [k_seg], 0

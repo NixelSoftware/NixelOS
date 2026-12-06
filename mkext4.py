@@ -8,6 +8,7 @@ src/kernel/fs.c.
 """
 import os
 from pathlib import Path
+import hashlib
 import shutil
 import struct
 import subprocess
@@ -18,7 +19,7 @@ from tools.disk_layout import (
     SECTOR_SIZE, FILESYSTEM_LBA, STAGE2_LBA, STAGE2_SECTORS, validate_kernel,
 )
 
-DEFAULT_SIZE_MB = 50
+DEFAULT_SIZE_MB = 96
 BUNDLED_FILES = [
     "ncc.bin", "designer.bin", "camera.bin", "calc.bin", "files.bin", "mines.bin",
     "ping.bin", "netdiag.bin", "image.bmp",
@@ -35,12 +36,32 @@ SBIN_FILES = {
     "shutdown.bin", "reboot.bin", "panictest.bin", "floppy_debug.bin", "sysdiag.bin",
     "qksrv.bin", "qkftp.bin", "telnetd.bin",
 }
+PASSWORD_ROUNDS = 600000
 
 
-def inode_metadata(path, name, directories):
-    owner, mode = directories.get(name, (
+def account_database():
+    def record(uid, gid, name, home, enabled, password=None):
+        salt = os.urandom(16) if password else bytes(16)
+        digest = (hashlib.pbkdf2_hmac("sha256", password.encode(), salt,
+                                      PASSWORD_ROUNDS, 32)
+                  if password else bytes(32))
+        data = struct.pack("<HH32s64sB16s32s", uid, gid, name.encode("ascii"),
+                           home.encode("ascii"), enabled, salt, digest)
+        return data + bytes(150 - len(data))
+    records = [
+        record(0, 0, "root", "/root", 1, "banana"),
+        record(1000, 1000, "user", "/home/user", 1, "user"),
+        record(1, 1, "system", "/var/lib/nixel", 0),
+        record(65534, 65534, "nobody", "/tmp", 0),
+    ]
+    records += [bytes(150) for _ in range(16 - len(records))]
+    return struct.pack("<I", 1) + b"".join(records)
+
+
+def inode_metadata(path, name, directories, file_modes=None):
+    owner, mode = (file_modes or {}).get(name, directories.get(name, (
         1000 if name.startswith("var/www/") or name == "var/log/quark.log" else 0,
-        0o755 if path.suffix == ".bin" else 0o644))
+        0o755 if path.suffix == ".bin" else 0o644)))
     if name == "etc/time.cfg":
         mode = 0o777
     kind = 0o40000 if path.is_dir() else 0o100000
@@ -127,6 +148,8 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
             "var/lib/nixel": (1000, 0o755), "var/www": (1000, 0o755), "sbin": (0, 0o755),
             "bin": (0, 0o755), "lib": (0, 0o755), "lib/firmware": (0, 0o755)
         }
+        if installer:
+            directories["etc/accounts"] = (0, 0o700)
         for home, owner in (("home/user", 1000), ("root", 0)):
             for child in ("Desktop", "Documents", "Downloads", "Pictures", "Pictures/Wallpapers", "Music",
                           ".config", ".config/desktop", ".config/desktop/layout", ".config/doom"):
@@ -137,7 +160,8 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
         if kernel.exists():
             shutil.copyfile(kernel, root / "boot/kernel.bin")
             (root / "boot/kernel.bin").chmod(0o644)
-        stage_firmware(root, directories)
+        if not installer:
+            stage_firmware(root, directories)
         sdk_runtime = Path("sdkhost.bin")
         if sdk_runtime.is_file():
             shutil.copyfile(sdk_runtime, root / "usr/lib/nixel/sdkhost.bin")
@@ -206,6 +230,9 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
             shutil.copyfile(payload, target)
             target.chmod(0o644)
             (root / "etc/installer-mode").write_text("")
+            database = root / "etc/accounts/database"
+            database.write_bytes(account_database())
+            database.chmod(0o600)
         (root / "etc/hostname").write_bytes(b"nixel\n")
         (root / "etc/os-release").write_bytes(b'NAME=NixelOS\nID=nixel\nPRETTY_NAME="NixelOS"\n')
         (root / "var/log/quark.log").write_text("")
@@ -215,9 +242,10 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
         with fs.open("wb") as stream:
             stream.truncate(sectors * 512)
         entries = {}
+        file_modes = {"etc/accounts/database": (0, 0o600)} if installer else {}
         for path in sorted(root.rglob("*")):
             name = path.relative_to(root).as_posix()
-            entries[name] = inode_metadata(path, name, directories)
+            entries[name] = inode_metadata(path, name, directories, file_modes)
         if missing:
             from tools.ext4_builder import build_ext4
             build_ext4(root, entries, fs, sectors)

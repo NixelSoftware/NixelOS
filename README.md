@@ -77,6 +77,36 @@ The kernel currently uses one CPU, so increasing QEMU's CPU count does not
 distribute guest work. RAM remains configurable with `QEMU_MEMORY=256M` if an
 application needs more than the default 128 MiB.
 
+## CD installer
+
+Build a bootable installer CD with:
+
+```sh
+make installer-cd
+```
+
+This produces `installer.iso` (an El Torito no-emulation image). The BIOS
+loads the small CD entry point and stage 2 back-to-back, and stage 2 mounts the
+same ext4 filesystem that the hard-disk installer image uses. The kernel's
+ATAPI driver exposes the optical drive as a read-only 512-byte-sector device,
+so the installer runs from the CD and copies its `os.img` payload to the
+selected target disk. Keep `os.img` (the payload) under the kernel's 128 MiB
+filesystem limit; the default image sizes already respect it.
+
+- Boot in legacy BIOS or CSM mode. UEFI-only firmware is not supported.
+- IDE/PATA optical drives are supported through the kernel's ATAPI PIO driver.
+  CD/DVD drives attached to an AHCI (SATA) controller are not supported yet.
+- The live root is read-only. Account records are pre-seeded in the installer
+  image so first boot does not try to create them on the CD. The selected
+  target disk is mounted read-write and receives the locale setting.
+- Test the image with `make run-iso`. It creates a blank 128 MiB
+  `installer-target.img` and boots the CD with that disk attached.
+
+Burn `installer.iso` with your usual ISO writer (`dd`, Rufus, ImgBurn, and so
+on). The ISO keeps the original MBR and stage 2, so it also boots when written
+raw to a USB stick; `make installer` still produces the canonical raw
+`installer.img`.
+
 ## Filesystem layout
 
 The image uses ext4, built without root access by `mkext4.py`. It uses

@@ -676,7 +676,8 @@ void fs_init(void) {
 #endif
 }
 static void device_name(unsigned disk, unsigned partition, char* out) {
-    const char* prefix = disk >= AHCI_FIRST_DISK ? "sata" :
+    const char* prefix = disk < ATA_DRIVE_COUNT && ata_is_atapi(disk) ? "cd" :
+        disk >= AHCI_FIRST_DISK ? "sata" :
         disk == NVME_DISK ? "nvme" : disk < ATA_DRIVE_COUNT ? "ata" : "usb";
     unsigned index = disk < ATA_DRIVE_COUNT ? disk :
         disk < NVME_DISK ? disk - ATA_DRIVE_COUNT :
