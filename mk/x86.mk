@@ -72,12 +72,18 @@ run-3d: os.img
 	$(QEMU) $(QEMU_X86_MACHINE) -device virtio-vga-gl -display $(QEMU_DISPLAY_3D) $(QEMU_X86_DEVICES)
 
 ISO_IMAGE ?= installer.iso
+BOOTFLOPPY ?= nixelos-boot.img
 QEMU_ISO_TARGET ?= installer-target.img
 .PHONY: run-iso
 run-iso: $(ISO_IMAGE)
 	$(PYTHON) -c "from pathlib import Path; p=Path('$(QEMU_ISO_TARGET)'); p.exists() or open(str(p),'wb').truncate(128*1024*1024)"
 	$(QEMU) $(QEMU_X86_BASE) -drive file=$(QEMU_ISO_TARGET),format=raw,index=0,media=disk \
 	  -cdrom $(ISO_IMAGE) -boot d -vga $(QEMU_VGA) -display $(QEMU_DISPLAY) $(QEMU_X86_DEVICES)
+
+.PHONY: run-floppy
+run-floppy: $(BOOTFLOPPY) $(ISO_IMAGE) os.img
+	$(QEMU) $(QEMU_X86_BASE) -drive file=os.img,format=raw,index=0,media=disk \
+	  -fda $(BOOTFLOPPY) -cdrom $(ISO_IMAGE) -boot a -vga $(QEMU_VGA) -display $(QEMU_DISPLAY) $(QEMU_X86_DEVICES)
 
 # --------------------------------------------------------------------------
 # Compiler flags and generic rules
@@ -239,6 +245,18 @@ src/boot.bin: $(X86_MK) src/boot/boot.asm
 
 src/boot_cd.bin: $(X86_MK) src/boot/boot_cd.asm
 	$(NASM) -f bin src/boot/boot_cd.asm -o $@
+
+src/floppy_boot.bin: $(X86_MK) src/boot/floppy_boot.asm
+	$(NASM) -f bin src/boot/floppy_boot.asm -o $@
+
+src/floppy_stage2.bin: $(X86_MK) src/boot/floppy_stage2.asm
+	$(NASM) -f bin src/boot/floppy_stage2.asm -o $@
+
+.PHONY: bootfloppy floppy
+bootfloppy floppy: $(BOOTFLOPPY)
+
+$(BOOTFLOPPY): $(X86_MK) src/floppy_boot.bin src/floppy_stage2.bin tools/mkfloppy.py
+	$(PYTHON) tools/mkfloppy.py --boot src/floppy_boot.bin --stage2 src/floppy_stage2.bin --output $@
 
 src/boot_stage2.bin: $(X86_MK) .boot-config src/boot/boot_stage2.asm src/kernel/kernel.bin tools/build_boot_stage2.py tools/disk_layout.py
 	$(PYTHON) tools/build_boot_stage2.py --nasm "$(NASM)" --boot-timeout $(BOOT_TIMEOUT) --bootargs="$(BOOTARGS)"

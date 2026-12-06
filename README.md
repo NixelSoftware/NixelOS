@@ -107,6 +107,26 @@ on). The ISO keeps the original MBR and stage 2, so it also boots when written
 raw to a USB stick; `make installer` still produces the canonical raw
 `installer.img`.
 
+## Boot floppy
+
+For machines whose BIOS cannot boot from a CD, build the 1.44 MiB boot floppy:
+
+```sh
+make bootfloppy
+```
+
+This produces `nixelos-boot.img`. It presents a menu with **Boot From CD-ROM**
+and **Boot From Hard Disk**; use the arrow keys and Enter.
+
+- **Boot From CD-ROM** locates the NixelOS installer CD through the BIOS INT 13h
+  extensions, reads its El Torito boot catalog, and loads the CD's normal boot
+  image. The BIOS must expose the optical drive through INT 13h extended reads;
+  the floppy does not include its own ATAPI driver.
+- **Boot From Hard Disk** chainloads the first hard disk (BIOS drive `0x80`).
+
+Test it with `make run-floppy`, which boots the floppy with `installer.iso`
+attached as the CD and `os.img` as the hard disk.
+
 ## Filesystem layout
 
 The image uses ext4, built without root access by `mkext4.py`. It uses
