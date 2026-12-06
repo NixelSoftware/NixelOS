@@ -26,8 +26,12 @@
 #define MAX_NET         (512u * 1024u)
 #define MAX_INDEX       (256u * 1024u)
 #define MAX_DB          (64u * 1024u)
-#define MAX_HEADER      2048u
+#define MAX_HEADER      4096u
 #define MAX_INSTALLED   256u
+#define PKG_MAX_FILES   16u
+#define MAX_PACKAGE_BYTES (16u * 1024u * 1024u)
+#define MAX_FILE_BYTES  (8u * 1024u * 1024u)
+#define MAX_HTTP_HEADER 2048u
 
 #define PKG_VERSION     "1.0.1"
 
@@ -40,6 +44,22 @@ typedef struct {
     char summary[96];
     char path[128];
 } pkg_entry_t;
+
+typedef struct {
+    char target[128];
+    uint32_t mode;
+    uint32_t size;
+    uint32_t hash;
+    uint32_t offset;
+} pkg_file_t;
+
+typedef struct {
+    pkg_entry_t entry;
+    uint32_t file_count;
+    pkg_file_t files[PKG_MAX_FILES];
+    uint32_t payload_offset;
+    uint32_t payload_length;
+} pkg_package_t;
 
 static uint8_t netbuf[MAX_NET];
 static char indexbuf[MAX_INDEX];
@@ -281,9 +301,33 @@ static int header_value(const char* header, const char* key,
     return 0;
 }
 
-static int parse_package(const uint8_t* data, uint32_t length, pkg_entry_t* entry,
-                         const char** target, uint32_t* mode,
-                         uint32_t* payload_offset, uint32_t* payload_length) {
+static uint32_t parse_mode_text(const char* text) {
+    uint32_t mode = 0;
+    if (!text[0]) return 0;
+    for (uint32_t i = 0; text[i]; i++) {
+        if (text[i] < '0' || text[i] > '7') return 0;
+        mode = (mode << 3) | (uint32_t)(text[i] - '0');
+    }
+    return mode;
+}
+
+static int parse_file_line(const char* line, uint32_t length, pkg_file_t* file) {
+    char mode_text[8], size_text[16], hash_text[16], offset_text[16];
+    if (!split_field(line, length, 0, file->target, sizeof(file->target)) ||
+        !split_field(line, length, 1, mode_text, sizeof(mode_text)) ||
+        !split_field(line, length, 2, size_text, sizeof(size_text)) ||
+        !split_field(line, length, 3, hash_text, sizeof(hash_text)) ||
+        !split_field(line, length, 4, offset_text, sizeof(offset_text)))
+        return 0;
+    file->mode = parse_mode_text(mode_text);
+    if (!file->mode) file->mode = 0755u;
+    file->size = decimal_value(size_text, text_length(size_text));
+    file->hash = hex_value(hash_text, text_length(hash_text));
+    file->offset = decimal_value(offset_text, text_length(offset_text));
+    return 1;
+}
+
+static int parse_package(const uint8_t* data, uint32_t length, pkg_package_t* package) {
     char header[MAX_HEADER];
     uint32_t header_length = 0;
     uint32_t payload = 0;
@@ -301,35 +345,74 @@ static int parse_package(const uint8_t* data, uint32_t length, pkg_entry_t* entr
     header_length = payload < sizeof(header) ? payload : sizeof(header) - 1u;
     for (uint32_t i = 0; i < header_length; i++) header[i] = (char)data[i];
     header[header_length] = 0;
-    if (!text_equal_n(header, "NXPKG1", 6)) return 0;
 
-    char size[16], hash[16], mode_text[8];
-    if (!header_value(header, "name", entry->name, sizeof(entry->name)) ||
-        !header_value(header, "version", entry->version, sizeof(entry->version)) ||
-        !header_value(header, "arch", entry->arch, sizeof(entry->arch)) ||
-        !header_value(header, "summary", entry->summary, sizeof(entry->summary)) ||
-        !header_value(header, "target", entry->path, sizeof(entry->path)) ||
-        !header_value(header, "size", size, sizeof(size)) ||
-        !header_value(header, "fnv1a32", hash, sizeof(hash)) ||
-        !header_value(header, "mode", mode_text, sizeof(mode_text)))
+    int version = 0;
+    if (text_equal_n(header, "NXPKG1", 6)) version = 1;
+    else if (text_equal_n(header, "NXPKG2", 6)) version = 2;
+    else return 0;
+
+    char size_text[16], hash_text[16];
+    if (!header_value(header, "name", package->entry.name, sizeof(package->entry.name)) ||
+        !header_value(header, "version", package->entry.version, sizeof(package->entry.version)) ||
+        !header_value(header, "arch", package->entry.arch, sizeof(package->entry.arch)) ||
+        !header_value(header, "summary", package->entry.summary, sizeof(package->entry.summary)) ||
+        !header_value(header, "size", size_text, sizeof(size_text)) ||
+        !header_value(header, "fnv1a32", hash_text, sizeof(hash_text)))
         return 0;
 
-    entry->size = decimal_value(size, text_length(size));
-    entry->hash = hex_value(hash, text_length(hash));
-    *target = entry->path;
+    package->entry.size = decimal_value(size_text, text_length(size_text));
+    package->entry.hash = hex_value(hash_text, text_length(hash_text));
+    package->payload_offset = payload;
+    package->payload_length = length - payload;
+    package->file_count = 0;
 
-    {
-        uint32_t parsed_mode = 0;
-        int valid = mode_text[0] != 0;
-        for (uint32_t i = 0; mode_text[i]; i++) {
-            if (mode_text[i] < '0' || mode_text[i] > '7') { valid = 0; break; }
-            parsed_mode = (parsed_mode << 3) | (uint32_t)(mode_text[i] - '0');
-        }
-        *mode = (valid && parsed_mode) ? parsed_mode : 0755u;
+    if (version == 1) {
+        char mode_text[8];
+        if (!header_value(header, "target", package->files[0].target,
+                          sizeof(package->files[0].target)) ||
+            !header_value(header, "mode", mode_text, sizeof(mode_text)))
+            return 0;
+        package->files[0].mode = parse_mode_text(mode_text);
+        if (!package->files[0].mode) package->files[0].mode = 0755u;
+        package->files[0].size = package->entry.size;
+        package->files[0].hash = package->entry.hash;
+        package->files[0].offset = 0;
+        package->file_count = 1;
+        return 1;
     }
 
-    *payload_offset = payload;
-    *payload_length = length - payload;
+    char files_text[16];
+    if (!header_value(header, "files", files_text, sizeof(files_text))) return 0;
+    uint32_t expected = decimal_value(files_text, text_length(files_text));
+    if (!expected || expected > PKG_MAX_FILES) return 0;
+
+    uint32_t count = 0;
+    const char* line = header;
+    while (*line) {
+        const char* end = line;
+        while (*end && *end != '\n') end++;
+        uint32_t line_length = (uint32_t)(end - line);
+        if (line_length && line[line_length - 1] == '\r') line_length--;
+        if (line_length > 5 && text_equal_n(line, "file=", 5)) {
+            if (count >= expected) return 0;
+            if (!parse_file_line(line + 5, line_length - 5, &package->files[count]))
+                return 0;
+            count++;
+        }
+        line = *end ? end + 1 : end;
+    }
+    if (count != expected) return 0;
+
+    uint32_t position = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        pkg_file_t* file = &package->files[i];
+        if (file->offset != position) return 0;
+        if (file->size > package->entry.size ||
+            file->offset > package->entry.size - file->size) return 0;
+        position += file->size;
+    }
+    if (position != package->entry.size) return 0;
+    package->file_count = count;
     return 1;
 }
 
@@ -604,6 +687,15 @@ static int db_list(void) {
         print_padded(name, 20);
         print_padded(version, 12);
         print(target);
+        char extra_field[128];
+        uint32_t extra = 0;
+        while (split_field(dbbuf + start, end - start, 3 + extra,
+                           extra_field, sizeof(extra_field))) extra++;
+        if (extra) {
+            print(" (+");
+            print_u32(extra);
+            print(" more)");
+        }
         print("\n");
     }
     return 1;
@@ -613,9 +705,24 @@ static int valid_target(const char* target) {
     if (target[0] != '/') return 0;
     uint32_t length = text_length(target);
     if (length < 6 || length >= 128) return 0;
-    for (uint32_t i = 0; i + 1u < length; i++)
+    if (target[length - 1] == '/') return 0;
+    for (uint32_t i = 0; i + 1u < length; i++) {
         if (target[i] == '.' && target[i + 1] == '.') return 0;
+        if (target[i] == '|') return 0;
+    }
     return 1;
+}
+
+static void ensure_parents(const char* path) {
+    char directory[128];
+    uint32_t length = text_length(path);
+    for (uint32_t i = 1; i < length; i++) {
+        if (path[i] != '/') continue;
+        if (i >= sizeof(directory)) return;
+        for (uint32_t j = 0; j < i; j++) directory[j] = path[j];
+        directory[i] = 0;
+        sys_fs_mkdir(directory);
+    }
 }
 
 static int install_entry(const pkg_entry_t* expected) {
@@ -630,76 +737,123 @@ static int install_entry(const pkg_entry_t* expected) {
     for (uint32_t i = 0; i < path_length; i++) url[used + i] = expected->path[i];
     url[used + path_length] = 0;
 
-    uint32_t length = 0;
-    if (!http_get(url, netbuf, sizeof(netbuf), &length)) return 0;
+    if (!expected->size || expected->size > MAX_PACKAGE_BYTES) {
+        print("pkg: package is too large\n");
+        return 0;
+    }
+    uint32_t need = expected->size + MAX_HEADER + MAX_HTTP_HEADER;
+    if (need < expected->size) {
+        print("pkg: package is too large\n");
+        return 0;
+    }
 
-    pkg_entry_t package;
-    const char* target = 0;
-    uint32_t mode = 0755, payload_offset = 0, payload_length = 0;
-    if (!parse_package(netbuf, length, &package, &target, &mode,
-                       &payload_offset, &payload_length)) {
+    uint8_t* buffer = netbuf;
+    uint32_t capacity = sizeof(netbuf);
+    int dynamic = 0;
+    if (need > capacity) {
+        buffer = sys_memory_alloc(need);
+        if (!buffer) {
+            print("pkg: not enough memory for the package\n");
+            return 0;
+        }
+        capacity = need;
+        dynamic = 1;
+    }
+
+    uint32_t length = 0;
+    int result = 0;
+    if (!http_get(url, buffer, capacity, &length)) goto done;
+
+    pkg_package_t package;
+    if (!parse_package(buffer, length, &package)) {
         print("pkg: package is malformed\n");
-        return 0;
+        goto done;
     }
-    if (!text_equal(package.name, expected->name) ||
-        !text_equal(package.version, expected->version) ||
-        !text_equal(package.arch, expected->arch)) {
+    if (!text_equal(package.entry.name, expected->name) ||
+        !text_equal(package.entry.version, expected->version) ||
+        !text_equal(package.entry.arch, expected->arch)) {
         print("pkg: package metadata does not match the index\n");
-        return 0;
+        goto done;
     }
-    if (payload_length != package.size || package.size != expected->size ||
-        package.hash != expected->hash) {
+    if (package.payload_length != package.entry.size ||
+        package.entry.size != expected->size ||
+        package.entry.hash != expected->hash) {
         print("pkg: package size mismatch\n");
-        return 0;
+        goto done;
     }
-    if (fnv1a(netbuf + payload_offset, payload_length) != package.hash) {
+    if (fnv1a(buffer + package.payload_offset, package.payload_length) != package.entry.hash) {
         print("pkg: package checksum mismatch\n");
-        return 0;
+        goto done;
     }
-    if (!valid_target(target)) {
-        print("pkg: package has an invalid target path\n");
-        return 0;
+
+    for (uint32_t i = 0; i < package.file_count; i++) {
+        pkg_file_t* file = &package.files[i];
+        if (!valid_target(file->target)) {
+            print("pkg: package has an invalid target path\n");
+            goto done;
+        }
+        if (file->size > MAX_FILE_BYTES ||
+            file->offset > package.payload_length ||
+            file->size > package.payload_length - file->offset) {
+            print("pkg: package file is too large or malformed\n");
+            goto done;
+        }
+        if (fnv1a(buffer + package.payload_offset + file->offset, file->size) != file->hash) {
+            print("pkg: package file checksum mismatch\n");
+            goto done;
+        }
     }
 
     print("Installing ");
-    print(package.name);
+    print(package.entry.name);
     print(" ");
-    print(package.version);
-    print(" -> ");
-    print(target);
+    print(package.entry.version);
     print("\n");
 
-    int32_t written = sys_fs_write(target, netbuf + payload_offset, payload_length);
-    if (written != (int32_t)payload_length) {
-        print("pkg: write failed (run 'sudo pkg install ");
-        print(package.name);
-        print("')\n");
-        return 0;
+    for (uint32_t i = 0; i < package.file_count; i++) {
+        pkg_file_t* file = &package.files[i];
+        ensure_parents(file->target);
+        print("  ");
+        print(file->target);
+        print("\n");
+        int32_t written = sys_fs_write(file->target,
+            buffer + package.payload_offset + file->offset, file->size);
+        if (written != (int32_t)file->size) {
+            print("pkg: write failed (run 'sudo pkg install ");
+            print(package.entry.name);
+            print("')\n");
+            goto done;
+        }
+        sys_fs_chmod(file->target, file->mode);
     }
-    sys_fs_chmod(target, mode);
 
-    char record[224];
+    char record[4096];
     uint32_t out = 0;
-    const char* fields[3];
-    fields[0] = package.name;
-    fields[1] = package.version;
-    fields[2] = target;
-    for (uint32_t f = 0; f < 3; f++) {
-        const char* source = fields[f];
-        while (*source && out + 2u < sizeof(record)) record[out++] = *source++;
-        if (f < 2) record[out++] = '|';
+    const char* name = package.entry.name;
+    const char* version = package.entry.version;
+    while (*name && out + 2u < sizeof(record)) record[out++] = *name++;
+    if (out + 2u < sizeof(record)) record[out++] = '|';
+    while (*version && out + 2u < sizeof(record)) record[out++] = *version++;
+    for (uint32_t i = 0; i < package.file_count; i++) {
+        if (out + 2u < sizeof(record)) record[out++] = '|';
+        const char* target = package.files[i].target;
+        while (*target && out + 2u < sizeof(record)) record[out++] = *target++;
     }
     record[out] = 0;
-    if (!db_rewrite(package.name, record)) return 0;
+    if (!db_rewrite(package.entry.name, record)) goto done;
 
     print("Installed ");
-    print(package.name);
+    print(package.entry.name);
     print(" (");
-    print_u32(payload_length);
+    print_u32(package.entry.size);
     print(" bytes, checksum ");
-    print_hash(package.hash);
+    print_hash(package.entry.hash);
     print(")\n");
-    return 1;
+    result = 1;
+
+done:
+    if (dynamic) sys_memory_free(buffer);
+    return result;
 }
 
 static int cmd_update(void) {
@@ -805,9 +959,27 @@ static int cmd_info(const char* name) {
     if (db_find(entry.name, version, sizeof(version), target, sizeof(target))) {
         print("Installed: yes (");
         print(version);
-        print(") at ");
-        print(target);
-        print("\n");
+        print(")\n");
+        uint32_t db_length = 0;
+        load_db(dbbuf, sizeof(dbbuf), &db_length);
+        uint32_t pos = 0;
+        while (pos < db_length) {
+            uint32_t start = pos, end;
+            pos = next_line(dbbuf, db_length, pos, &end);
+            if (end == start) continue;
+            char line_name[33];
+            if (!split_field(dbbuf + start, end - start, 0, line_name, sizeof(line_name)))
+                continue;
+            if (!text_equal(line_name, entry.name)) continue;
+            for (uint32_t field = 2;
+                 split_field(dbbuf + start, end - start, field, target, sizeof(target));
+                 field++) {
+                print("  ");
+                print(target);
+                print("\n");
+            }
+            break;
+        }
     } else {
         print("Installed: no\n");
     }
@@ -840,30 +1012,49 @@ static int cmd_install(const char* name) {
 }
 
 static int cmd_remove(const char* name) {
+    uint32_t length = 0;
+    load_db(dbbuf, sizeof(dbbuf), &length);
+    uint32_t pos = 0;
+    int found = 0;
     char version[20], target[128];
-    if (!db_find(name, version, sizeof(version), target, sizeof(target))) {
+    while (pos < length) {
+        uint32_t start = pos, end;
+        pos = next_line(dbbuf, length, pos, &end);
+        if (end == start) continue;
+        char line_name[33];
+        if (!split_field(dbbuf + start, end - start, 0, line_name, sizeof(line_name)))
+            continue;
+        if (!text_equal(line_name, name)) continue;
+        found = 1;
+        split_field(dbbuf + start, end - start, 1, version, sizeof(version));
+        for (uint32_t field = 2;
+             split_field(dbbuf + start, end - start, field, target, sizeof(target));
+             field++) {
+            if (!valid_target(target)) {
+                print("pkg: installed record has an invalid target\n");
+                return 0;
+            }
+            print("Removing ");
+            print(name);
+            print(" ");
+            print(version);
+            print(" (");
+            print(target);
+            print(")\n");
+            if (sys_fs_delete(target) < 0) {
+                print("pkg: cannot delete ");
+                print(target);
+                print(" (run 'sudo pkg remove ");
+                print(name);
+                print("')\n");
+                return 0;
+            }
+        }
+    }
+    if (!found) {
         print("pkg: package is not installed: ");
         print(name);
         print("\n");
-        return 0;
-    }
-    if (!valid_target(target)) {
-        print("pkg: installed record has an invalid target\n");
-        return 0;
-    }
-    print("Removing ");
-    print(name);
-    print(" ");
-    print(version);
-    print(" (");
-    print(target);
-    print(")\n");
-    if (sys_fs_delete(target) < 0) {
-        print("pkg: cannot delete ");
-        print(target);
-        print(" (run 'sudo pkg remove ");
-        print(name);
-        print("')\n");
         return 0;
     }
     if (!db_rewrite(name, 0)) return 0;

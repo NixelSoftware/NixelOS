@@ -35,7 +35,7 @@ enum {
     SYS_FLOPPY_INIT = 17,    /* UID 0: initializes the raw floppy controller */
     SYS_FLOPPY_READ = 18,    /* UID 0: EBX LBA, ECX count (1..18), EDX writable data */
     SYS_FLOPPY_TEST_WRITE = 19, /* UID 0: writes the test pattern to reserved LBA 2879 */
-    SYS_FS_WRITE = 20,       /* EBX: filename, ECX: readable buffer, EDX: length (max 64 KiB) */
+    SYS_FS_WRITE = 20,       /* EBX: filename, ECX: readable buffer, EDX: length (max 8 MiB) */
     SYS_TCP_CONNECT = 21,    /* EBX: remote IPv4, ECX: remote port; returns owned socket handle */
     SYS_TCP_STATE = 22,      /* EBX: socket handle; returns USER_TCP_* state */
     SYS_TCP_SEND = 23,       /* EBX: handle, ECX: data, EDX: length <=1448; 1 queued, 0 retry/error */
