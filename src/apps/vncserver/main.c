@@ -771,7 +771,47 @@ static uint16_t parse_port(const char* arguments) {
     return (uint16_t)value;
 }
 
+static int has_word(const char* arguments, const char* word) {
+    const char* s = arguments;
+    uint32_t length = 0;
+    while (word[length]) length++;
+    while (s && *s) {
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s) break;
+        uint32_t i = 0;
+        while (i < length && s[i] == word[i]) i++;
+        if (i == length && (!s[i] || s[i] == ' ' || s[i] == '\t')) return 1;
+        while (*s && *s != ' ' && *s != '\t') s++;
+    }
+    return 0;
+}
+
+static int install_service(void) {
+    static const char unit[] =
+        "description=VNC server\n"
+        "exec=/usr/bin/vncserver.bin\n"
+        "args=\n"
+        "user=root\n"
+        "restart=always\n"
+        "enabled=1\n";
+    (void)sys_fs_mkdir("/etc/services");
+    if (sys_fs_write("/etc/services/vncserver.service", unit,
+            sizeof(unit) - 1u) < 0)
+        return -1;
+    (void)sys_fs_chmod("/etc/services/vncserver.service", 0644);
+    return 0;
+}
+
 void user_main(const char* arguments) {
+    if (has_word(arguments, "--install")) {
+        if (install_service() == 0) {
+            print("vncserver: service installed at /etc/services/vncserver.service\n");
+            print("vncserver: run 'svc reload' to load it, or reboot\n");
+        } else {
+            print("vncserver: service install failed (root required)\n");
+        }
+        return;
+    }
     uint16_t port = parse_port(arguments);
     if (!port) {
         print("vncserver: invalid port\n");

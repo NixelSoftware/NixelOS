@@ -206,9 +206,24 @@ int shell_service_command(const char* command, shell_output_fn output) {
               "  restart <unit>      Restart a unit\n"
               "  enable <unit>       Start the unit at boot\n"
               "  disable <unit>      Do not start the unit at boot\n"
+              "  reload              Reload unit files\n"
               "  is-active <unit>    Print active or inactive\n"
               "  is-enabled <unit>   Print enabled or disabled\n"
               "Units are /etc/services/<unit>.service files. systemctl works too.\n");
+        return 1;
+    }
+    if (equal(verb, "reload") || equal(verb, "daemon-reload")) {
+        if (user_uid() != USER_ROOT) {
+            print("svc: permission denied; use sudo.\n");
+            return 1;
+        }
+        int added = servicemgr_reload();
+        if (added < 0) {
+            print("svc: service manager is not ready\n");
+        } else {
+            print("Loaded "); print_u32((uint32_t)added);
+            print(" new unit(s).\n");
+        }
         return 1;
     }
     if (equal(verb, "status")) {

@@ -395,8 +395,46 @@ static int sm_write_config(const sm_service_t* service) {
     return fs_write_file(service->path, (const uint8_t*)data, used) >= 0 ? 0 : -1;
 }
 
-int servicemgr_set_enabled(const char* name, int enabled) {
+int servicemgr_reload(void) {
+    static char names[FS_MAX_FILES][FS_MAX_FILENAME];
+    static sm_service_t pending[SERVICEMGR_MAX_SERVICES];
+    int pending_count = 0;
+    int added = 0;
+
     if (!sm_initialized) return -2;
+    int count = fs_list_dir(SERVICEMGR_CONFIG_DIR, names);
+    for (int i = 0; i < count && pending_count < SERVICEMGR_MAX_SERVICES; i++) {
+        if (!sm_has_suffix(names[i], ".service")) continue;
+        sm_service_t* service = &pending[pending_count];
+        sm_defaults(service);
+        unsigned length = 0;
+        while (names[i][length]) length++;
+        length -= 8;
+        if (!length || length >= FS_MAX_FILENAME) continue;
+        for (unsigned j = 0; j < length; j++) service->name[j] = names[i][j];
+        service->name[length] = 0;
+        sm_unit_path(service->name, service->path);
+        if (!sm_parse_file(service->path, service)) continue;
+        pending_count++;
+    }
+
+    mutex_lock(&kernel_mutex);
+    for (int i = 0; i < pending_count; i++) {
+        if (sm_find_locked(pending[i].name)) continue;
+        if (sm_count >= SERVICEMGR_MAX_SERVICES) break;
+        sm_services[sm_count] = pending[i];
+        sm_services[sm_count].desired = pending[i].enabled;
+        sm_services[sm_count].state = pending[i].enabled ?
+            SERVICEMGR_STARTING : SERVICEMGR_STOPPED;
+        sm_count++;
+        added++;
+    }
+    mutex_unlock(&kernel_mutex);
+    if (added) task_event_signal(&sm_wake);
+    return added;
+}
+
+int servicemgr_set_enabled(const char* name, int enabled) {    if (!sm_initialized) return -2;
     char unit[FS_MAX_FILENAME];
     if (!sm_unit_name(name, unit)) return -1;
     mutex_lock(&kernel_mutex);

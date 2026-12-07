@@ -28,6 +28,7 @@ struct
 /src/apps/nixelcraft/*
 /src/apps/ftpserver/*
 /src/apps/cloudflared/*
+/src/apps/vncserver/*
 
 docs/arm-port-roadmap.md
 boot_serial.log

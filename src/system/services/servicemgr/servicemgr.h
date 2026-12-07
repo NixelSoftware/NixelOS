@@ -35,6 +35,8 @@ int servicemgr_start(const char* name);
 int servicemgr_stop(const char* name);
 int servicemgr_restart(const char* name);
 int servicemgr_set_enabled(const char* name, int enabled);
+/* Re-scan /etc/services and add units created since boot. */
+int servicemgr_reload(void);
 
 int servicemgr_snapshot(servicemgr_info_t* out, int capacity);
 int servicemgr_status(const char* name, servicemgr_info_t* out);
