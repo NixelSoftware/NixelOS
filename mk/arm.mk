@@ -64,6 +64,7 @@ ARM_CORE_SRC := \
   src/kernel/net/ntp.c src/kernel/net/dhcp.c src/kernel/net/dns.c \
   src/system/shell/commands.c src/system/shell/network_commands.c \
   src/system/shell/wifi_commands.c \
+  src/system/shell/service_commands.c \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/wm/cursor.c src/system/graphics/wm/desktop.c \
   src/system/graphics/wm/touchui.c \
@@ -79,6 +80,7 @@ ARM_CORE_SRC := \
   src/system/graphics/dialog/crash_dialog.c \
   src/system/init/splash/startscreen.c src/system/init/splash/logo_data.c \
   src/system/services/input/input.c src/system/loader/app_loader.c \
+  src/system/services/servicemgr/servicemgr.c \
   src/kernel/drivers/display/font.c src/kernel/keyboard.c src/kernel/clipboard.c src/kernel/file_open.c \
   src/kernel/hal/audio.c $(if $(filter 1,$(FULL)),,src/kernel/drivers/es1370.c) \
   src/system/services/audio/mixer.c src/system/services/audio/system_sound.c \

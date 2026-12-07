@@ -242,4 +242,6 @@ void nixinit_start(const nixinit_services_t* services) {
     trace_step("before finish_boot");
     if (services->finish_boot) services->finish_boot();
     trace_step("after finish_boot");
+    if (services->start_services) services->start_services();
+    trace_step("after start_services");
 }

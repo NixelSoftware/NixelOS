@@ -58,6 +58,7 @@ volatile int32_t cruz_login_pid = -1;
 #include "../apps/viewer/viewer.h"
 #include "../system/graphics/terminal/terminal.h"
 #include "../system/services/input/input.h"
+#include "../system/services/servicemgr/servicemgr.h"
 #include "../system/loader/app_loader.h"
 #include "../system/graphics/session.h"
 #include "../system/graphics/widgets.h"
@@ -393,6 +394,13 @@ static void kernel_finish_boot(void) {
 
 }
 
+static void kernel_start_services(void) {
+#ifndef NIXEL_ARM
+    if (installer_mode_enabled()) return;
+#endif
+    servicemgr_initialize(&kernel_api);
+}
+
 static void network_service(void* arg) {
     (void)arg;
     /* DHCP polls the adapter and sleeps between replies once scheduled, so
@@ -555,7 +563,8 @@ void kernel_main(const arch_boot_info_t* boot) {
         .initialize_tasking = kernel_initialize_tasking,
         .initialize_system_apps = kernel_initialize_system_apps,
         .initialize_input = kernel_initialize_input,
-        .finish_boot = kernel_finish_boot
+        .finish_boot = kernel_finish_boot,
+        .start_services = kernel_start_services
     };
     audio_hal_init();
     usb_hal_init();

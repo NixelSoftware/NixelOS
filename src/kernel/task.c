@@ -305,6 +305,17 @@ int task_state_of(int id) {
     return (int)task_list[id].state;
 }
 
+uint32_t task_generation_of(int id) {
+    if (id < 0 || id >= MAX_TASKS) return 0;
+    uint32_t flags = task_irq_save();
+    const task_t* t = &task_list[id];
+    uint32_t generation = 0;
+    if (t->state != TASK_STATE_UNUSED && t->state != TASK_STATE_TERMINATED)
+        generation = t->generation;
+    task_irq_restore(flags);
+    return generation;
+}
+
 int task_snapshot(task_info_t* output, int capacity) {
     if (!output || capacity < 0) return -1;
     uint32_t flags = task_irq_save();
@@ -328,6 +339,21 @@ int task_kill(uint32_t pid) {
     int res = -1;
     task_t* target = &task_list[pid];
     if (target->id == pid && target->state != TASK_STATE_UNUSED && target->state != TASK_STATE_TERMINATED) {
+        target->terminate_requested = 1;
+        task_terminate_children(target->id);
+        res = 0;
+    }
+    task_irq_restore(flags);
+    return res;
+}
+
+int task_kill_generation(uint32_t pid, uint32_t generation) {
+    if (!pid || pid >= MAX_TASKS - 1 || !generation) return -1;
+    uint32_t flags = task_irq_save();
+    int res = -1;
+    task_t* target = &task_list[pid];
+    if (target->id == pid && target->generation == generation &&
+        target->state != TASK_STATE_UNUSED && target->state != TASK_STATE_TERMINATED) {
         target->terminate_requested = 1;
         task_terminate_children(target->id);
         res = 0;

@@ -5,7 +5,8 @@ TEST_TARGETS := test-virgl test-irc test-packages test-audio test-usb test-usb-n
   test-uvc test-usb-handoff test-usb-reset test-usb-enumeration test-boot-layout \
   test-ext4 test-privileges test-b43 test-iwlegacy test-browser-https test-paging \
   test-wifi-crypto test-wifi-status test-mmio-paging test-entropy test-entropy-qemu \
-  test-wifi-network test-mail test-mail-gui test-sdk test-accounts test-accounts-qemu
+  test-wifi-network test-mail test-mail-gui test-sdk test-accounts test-accounts-qemu \
+  test-services-qemu
 .PHONY: $(TEST_TARGETS)
 
 # Tool overrides passed to the Python harnesses that build their own kernels.
@@ -39,6 +40,9 @@ test-accounts:
 
 test-accounts-qemu: os.img
 	$(PYTHON) tools/tests/test_accounts_qemu.py
+
+test-services-qemu: os.img
+	$(PYTHON) tools/tests/test_services_qemu.py
 
 # --- Display / audio -----------------------------------------------------------
 test-virgl:

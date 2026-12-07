@@ -13,6 +13,7 @@ typedef struct {
     void (*initialize_system_apps)(void);
     void (*initialize_input)(void);
     void (*finish_boot)(void);
+    void (*start_services)(void);
 } nixinit_services_t;
 
 int nixinit_has_wm(void);

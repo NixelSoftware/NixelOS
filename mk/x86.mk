@@ -124,13 +124,15 @@ X86_ARCH_ASM := $(X86_ARCH_DIR)/kernel_entry.asm $(X86_ARCH_DIR)/idt_asm.asm \
 KERNEL_CORE_C := \
   src/kernel/memory.c src/kernel/users.c src/kernel/startup_trace.c src/kernel/main.c \
   src/system/shell/commands.c src/system/shell/network_commands.c src/system/shell/wifi_commands.c \
+  src/system/shell/service_commands.c \
   src/system/init/main.c \
   src/system/graphics/wm/wm.c src/system/graphics/wm/presentation.c \
   src/system/graphics/widgets.c src/system/graphics/text_layout.c \
   src/system/graphics/settings/settings.c src/system/graphics/session.c \
   src/system/graphics/installer/installer.c src/system/i18n/i18n.c \
   src/system/services/input/input.c src/system/services/audio/system_sound.c \
-  src/system/services/audio/mixer.c src/system/loader/app_loader.c \
+  src/system/services/audio/mixer.c src/system/services/servicemgr/servicemgr.c \
+  src/system/loader/app_loader.c \
   src/kernel/syscall.c src/system/init/splash/startscreen.c \
   src/system/init/splash/logo_data.c src/system/graphics/screenshot/screenshot.c \
   src/system/graphics/image/png.c src/kernel/drivers/display.c src/kernel/hal/video.c \

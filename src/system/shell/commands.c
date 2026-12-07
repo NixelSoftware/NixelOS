@@ -8,6 +8,7 @@
 #include "../../kernel/hal/wifi.h"
 #include "network_commands.h"
 #include "wifi_commands.h"
+#include "service_commands.h"
 #include "../loader/app_loader.h"
 #include "../graphics/terminal/terminal.h"
 #include "../../kernel/hal/video.h"
@@ -622,6 +623,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
     }
     if (keymap_command(command)) return;
     if (account_command(command)) return;
+    if (shell_service_command(command, output)) return;
     if (serial_output_command(command)) return;
     if (gpu_diag_command(command)) return;
     if (storage_command(command)) return;
@@ -639,6 +641,7 @@ void shell_execute_command(const char* command, shell_output_fn output,
                     " chmod <octal> <path>  Set permissions\n"
                     " chown <account> <path> Set owner (root only)\n"
                     " ps              Show processes and parent PIDs\n"
+                    " svc <command>   Manage services (list, status, start, stop, enable)\n"
                     " srout <port> [filter]  Follow serial output (0 = first UART)\n"
                     " gpudiag [run|save]  Intel GPU report (root); run = test engine\n"
                     " ls [path]       List directory or file (exact case)\n"
