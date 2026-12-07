@@ -91,7 +91,9 @@ enum {
     SYS_PANIC_TEST = 73, /* UID 0, testing only: EBX mode 0 null #PF, 1 #DE, 2 #UD, 3 emergency_panic */
     SYS_SCREEN_INFO = 74,
     SYS_SCREEN_READ = 75,
-    SYS_INPUT_INJECT = 76
+    SYS_INPUT_INJECT = 76,
+    SYS_NET_LOCAL_IP = 77,
+    SYS_FS_RMDIR = 78
 };
 
 #define USER_KEY_SHIFT 1u
@@ -169,6 +171,9 @@ static inline int32_t sys_fs_delete(const char* path) {
 }
 static inline int32_t sys_fs_mkdir(const char* path) {
     return (int32_t)arch_syscall((uint32_t)(SYS_FS_MKDIR), (uint32_t)(path), 0, 0, 0);
+}
+static inline int32_t sys_fs_rmdir(const char* path) {
+    return (int32_t)arch_syscall((uint32_t)(SYS_FS_RMDIR), (uint32_t)(path), 0, 0, 0);
 }
 
 typedef struct { uint32_t next, lost; } user_serial_cursor_t;
@@ -315,6 +320,10 @@ static inline int32_t sys_reboot(void) {
 
 static inline int32_t sys_net_diagnostics(net_diagnostics_t* diagnostics) {
     return (int32_t)arch_syscall((uint32_t)((uint32_t)SYS_NET_DIAGNOSTICS), (uint32_t)(diagnostics), 0, 0, 0);
+}
+
+static inline uint32_t sys_net_local_ip(void) {
+    return arch_syscall((uint32_t)SYS_NET_LOCAL_IP, 0, 0, 0, 0);
 }
 
 static inline int32_t sys_dns_resolve(const char* hostname, uint32_t* address) {

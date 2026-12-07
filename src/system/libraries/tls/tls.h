@@ -21,6 +21,17 @@ int nixel_tls_init(const nixel_tls_platform *platform);
 /* A nonempty PEM trust bundle and DNS hostname are required. */
 nixel_tls_client *nixel_tls_client_create(const unsigned char *ca, int ca_size,
     const char *hostname, nixel_tls_io send, nixel_tls_io receive, void *io);
+/* Additional PEM trust anchors, e.g. a private or service-specific CA.
+ * Call after client creation and before the handshake. 0 on success. */
+int nixel_tls_add_ca(nixel_tls_client *client, const unsigned char *ca,
+    int ca_size);
+/* ALPN protocol list in wire format (length-prefixed names, e.g. "\x02h2").
+ * Call before the handshake. Returns 0 on success, ERROR on failure. */
+int nixel_tls_set_alpn(nixel_tls_client *client, const char *protocols,
+    unsigned int length);
+/* Selected ALPN protocol, or NULL when none was negotiated. */
+const char *nixel_tls_alpn_selected(nixel_tls_client *client,
+    unsigned short *length);
 /* handshake: 1 complete, AGAIN retry after yielding, ERROR failed.
  * read/write: positive byte count, AGAIN retry, ERROR failed; read 0 = TLS EOF.
  * Keep the same write buffer and length across AGAIN retries. */

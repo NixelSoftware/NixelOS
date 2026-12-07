@@ -120,6 +120,27 @@ static int result(nixel_tls_client *c, int ret) {
     if (c->error == WOLFSSL_ERROR_ZERO_RETURN) return 0;
     return NIXEL_TLS_ERROR;
 }
+int nixel_tls_add_ca(nixel_tls_client *c, const unsigned char *ca, int ca_size) {
+    if (!c || !c->ctx || !ca || ca_size <= 0) return NIXEL_TLS_ERROR;
+    return wolfSSL_CTX_load_verify_buffer(c->ctx, ca, ca_size,
+        WOLFSSL_FILETYPE_PEM) == WOLFSSL_SUCCESS ? 0 : NIXEL_TLS_ERROR;
+}
+int nixel_tls_set_alpn(nixel_tls_client *c, const char *protocols,
+    unsigned int length) {
+    if (!c || !protocols || !length) return NIXEL_TLS_ERROR;
+    return wolfSSL_UseALPN(c->ssl, (char *)protocols, length,
+        WOLFSSL_ALPN_FAILED_ON_MISMATCH) == WOLFSSL_SUCCESS
+        ? 0 : NIXEL_TLS_ERROR;
+}
+const char *nixel_tls_alpn_selected(nixel_tls_client *c, unsigned short *length) {
+    char *name = NULL;
+    unsigned short size = 0;
+    if (!c) return NULL;
+    if (wolfSSL_ALPN_GetProtocol(c->ssl, &name, &size) != WOLFSSL_ALPN_MATCH)
+        return NULL;
+    if (length) *length = size;
+    return name;
+}
 int nixel_tls_handshake(nixel_tls_client *c) {
     int r;
     if (!c) return NIXEL_TLS_ERROR;

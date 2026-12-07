@@ -31,6 +31,12 @@ PACKAGES = (
     ("vncserver", "1.0.0", "VNC server for the NixelOS desktop", {
         "x86": [("vncserver.bin", "/usr/bin/vncserver.bin", 0o755)],
     }),
+    ("ftpserver", "1.0.0", "FTP server for NixelOS", {
+        "x86": [("ftpserver.bin", "/usr/bin/ftpserver.bin", 0o755)],
+    }),
+    ("cloudflared", "0.1.0", "Cloudflare Tunnel connector (HTTP/2 transport)", {
+        "x86": [("cloudflared.bin", "/usr/bin/cloudflared.bin", 0o755)],
+    }),
 )
 
 

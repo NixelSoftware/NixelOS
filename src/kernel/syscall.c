@@ -27,6 +27,7 @@
 #include "../system/graphics/wm/desktop.h"
 #include "net/dns.h"
 #include "net/icmp.h"
+#include "net/ipv4.h"
 #include "../system/graphics/wm/wm.h"
 #ifndef NIXEL_ARM
 #include "drivers/usb/uvc.h"
@@ -587,6 +588,12 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
                 (uint32_t)fs_mkdir(path) : (uint32_t)-1;
             return;
         }
+        case SYS_FS_RMDIR: {
+            char path[FS_MAX_PATH];
+            sc->result = copy_user_text(sc->arg[0], path, sizeof(path)) ?
+                (fs_rmdir(path) ? 0u : (uint32_t)-1) : (uint32_t)-1;
+            return;
+        }
         case SYS_FS_READ_AT:
         case SYS_FS_READ: {
             char filename[FS_MAX_PATH];
@@ -1037,6 +1044,9 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
             sc->result = sys_net_is_ready() ? 1u : 0u;
             return;
         }
+        case SYS_NET_LOCAL_IP:
+            sc->result = ipv4_get_local_ip();
+            return;
         case SYS_DNS_RESOLVE: {
             uint32_t hostname_address = sc->arg[0];
             uint32_t output_address = sc->arg[1];
