@@ -114,11 +114,12 @@ uint32_t text_arabic_isolated(uint32_t cp) {
 }
 
 static int in_arabic_block(uint32_t c) {
-    return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) ||
+    return (c >= 0x0590 && c <= 0x05FF) || (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) ||
            (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF);
 }
 static int skipped(uint32_t c) {   /* takes no cell: marks, ZWJ, ZWNJ */
-    return (c >= 0x064B && c <= 0x065F) || c == 0x0670 ||
+    return (c >= 0x0591 && c <= 0x05BD) || c == 0x05BF || (c >= 0x05C1 && c <= 0x05C7) ||
+           (c >= 0x064B && c <= 0x065F) || c == 0x0670 ||
            (c >= 0x06D6 && c <= 0x06ED) || c == 0x200C || c == 0x200D;
 }
 static int is_lamalef_iso(uint32_t c) {

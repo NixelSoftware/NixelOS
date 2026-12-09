@@ -96,7 +96,8 @@ CFLAGS := -DSTARTUP_TRACE=$(STARTUP_TRACE) -DSTARTUP_PROFILE=$(STARTUP_PROFILE) 
           -O2 -m32 -ffreestanding -fno-leading-underscore -fno-pie \
           -mno-stack-arg-probe -mno-sse -mno-sse2 -mno-mmx \
           -DDEBUG_SUBSYSTEMS=$(DEBUG_SUBSYSTEMS) -DNO_AUDIO_DEBUG=$(NO_AUDIO_DEBUG) \
-          $(if $(filter 1,$(ENABLE_OOBE)),-DENABLE_OOBE=1) -Isrc/include -I$(X86_ARCH_DIR)
+          $(if $(filter 1,$(ENABLE_OOBE)),-DENABLE_OOBE=1) \
+          $(if $(filter 1,$(DEV_BUILD)),-DNIXEL_DEV_BUILD=1) -Isrc/include -I$(X86_ARCH_DIR)
 NASMFLAGS := -f $(NASM_FORMAT) -DSTARTUP_TRACE=$(STARTUP_TRACE)
 
 %.o: %.c $(X86_MK)
@@ -183,7 +184,8 @@ BOARD_C_PC := \
   src/kernel/drivers/usb/uhci.c src/kernel/drivers/usb/ehci_handoff.c \
   src/kernel/drivers/usb/ehci.c \
   src/kernel/drivers/usb/uvc.c src/kernel/drivers/usb/uvc_proto.c \
-  src/kernel/drivers/nvme.c src/kernel/drivers/ahci.c
+  src/kernel/drivers/nvme.c src/kernel/drivers/ahci.c \
+  src/kernel/drivers/tpm.c
 
 LDSCRIPT := $(X86_ARCH_DIR)/kernel-pc.ld
 KERNEL_C := $(KERNEL_CORE_C) $(BOARD_C_PC) $(X86_ARCH_C)

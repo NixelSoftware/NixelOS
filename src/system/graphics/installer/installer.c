@@ -9,6 +9,7 @@
 #include "../../../kernel/users.h"
 #include "../../../kernel/task.h"
 #include "../../../kernel/drivers/power.h"
+#include "../../../kernel/drivers/tpm.h"
 #include "../../../kernel/drivers/display.h"
 #include "../../../kernel/drivers/display/font.h"
 #include "../../../kernel/hal/usb.h"
@@ -42,6 +43,7 @@ static const language_t languages[] = {
     {"ru",    "Русский",            "/usr/share/nixel/flags/ru.png"},
     {"ar",    "العربية",            "/usr/share/nixel/flags/ar.png"},
     {"fa",    "فارسی",              "/usr/share/nixel/flags/fa.png"},
+    {"he",    "עברית",              "/usr/share/nixel/flags/he.png"},
 };
 #define LANGUAGE_COUNT ((int)(sizeof(languages) / sizeof(languages[0])))
 static uint8_t flag_png[LANGUAGE_COUNT][FLAG_MAX];
@@ -185,7 +187,7 @@ static void language_card(int32_t x, int32_t y, int32_t w, int32_t h,
 
 /* Three columns; tall cards with big flags when the screen has room, compact otherwise. */
 static void language_card_rect(int index, int32_t* x, int32_t* y, int32_t* w, int32_t* h) {
-    int cx = content_x(), cw = content_width(), gap = 24, columns = 3;
+    int cx = content_x(), cw = content_width(), gap = 24, columns = LANGUAGE_COUNT > 6 ? 4 : 3;
     *w = (cw - gap * (columns - 1)) / columns;
     *h = usable_bottom() >= 640 ? 232 : 128;
     *x = cx + (index % columns) * (*w + gap);
@@ -196,7 +198,7 @@ static void draw_language(void) {
     int cx = content_x();
     font1_draw_string_16(cx, 56, "Choose your language", COLOR_TEXT_PRIMARY);
     draw_string(cx, 82, "Escolha seu idioma / Επιλέξτε γλώσσα / Выберите язык", COLOR_TEXT_MUTED);
-    draw_string(cx, 98, "اختر لغتك / زبان خود را انتخاب کنید", COLOR_TEXT_MUTED);
+    draw_string(cx, 98, "اختر لغتك / زبان خود را انتخاب کنید / בחרו שפה", COLOR_TEXT_MUTED);
     for (int i = 0; i < LANGUAGE_COUNT; i++) {
         int32_t x, y, w, h;
         language_card_rect(i, &x, &y, &w, &h);
@@ -208,6 +210,8 @@ static void draw_language(void) {
 }
 
 static void choose_language(const char* name) {
+    /* Developer builds (DEV_BUILD=1): picking Hebrew clears the TPM. */
+    if (name[0] == 'h' && name[1] == 'e' && !name[2]) tpm_dev_clear();
     i18n_set_locale(name);
     i18n_apply_keymap();
     i18n_save_system();
@@ -554,6 +558,7 @@ static void key(Window* win, char c) {
         else if (c == '4' || c == 'r' || c == 'R') choose_language("ru");
         else if (c == '5' || c == 'a' || c == 'A') choose_language("ar");
         else if (c == '6' || c == 'f' || c == 'F') choose_language("fa");
+        else if (c == '7' || c == 'h' || c == 'H') choose_language("he");
         else if (c == '\r' || c == '\n' || c == ' ')
             choose_language(i18n_locale_name());
     } else if (page == PAGE_DISKS) {
