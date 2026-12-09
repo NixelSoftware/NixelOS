@@ -44,6 +44,11 @@ static uint32_t upper_cp(uint32_t c) {
     if (c >= 'a' && c <= 'z') return c - 32;
     if (c >= 0xE0 && c <= 0xFE && c != 0xF7) return c - 32;
     if (c == 0xFF) return 0x178;
+    if (c == 0x3C2) return 0x3A3;                       /* final sigma */
+    if (c >= 0x3B1 && c <= 0x3C9) return c - 32;        /* Greek */
+    if (c >= 0x430 && c <= 0x44F) return c - 32;        /* Cyrillic */
+    if (c >= 0x450 && c <= 0x45F) return c - 80;
+    if (c == 0x491) return 0x490;
     return c;
 }
 
@@ -221,8 +226,14 @@ uint32_t kbd_scancode_to_ascii(uint8_t scancode) {
     if (caps_lock && shifted && shifted == upper_cp(base)) {
         uint32_t swap = base; base = shifted; shifted = swap;
     }
+    /* AltGr normally selects layout_altgr; with Shift held, letters on that
+     * layer (the Latin letters of non-Latin layouts) become capitals. */
     uint32_t value = altgr_held ? (layout_altgr[scancode] ? layout_altgr[scancode] : base)
                                 : (shift_held ? shifted : base);
+    if (altgr_held && shift_held && layout_altgr[scancode]) {
+        value = upper_cp(layout_altgr[scancode]);
+        if (caps_lock) value = layout_altgr[scancode];
+    }
     if (value >= 0x110000) {
         dead_mark = (uint8_t)(value & 0xFF);
         return 0;

@@ -336,7 +336,9 @@ static void draw(Window* win) {
         button(20, 270, 200, "Preview now", 0);
         text(20, 300, "Language", COLOR_TEXT_MUTED);
         button(20, 316, 104, "English", i18n_locale_is("en"));
-        button(132, 316, 120, "Português", i18n_locale_is("pt_BR"));
+        button(132, 316, 104, "Português", i18n_locale_is("pt_BR"));
+        button(244, 316, 104, "Ελληνικά", i18n_locale_is("el"));
+        button(356, 316, 104, "Русский", i18n_locale_is("ru"));
     } else {
         uint32_t count = audio_device_count(), device = audio_device_selected();
         text(20, 88, "Output device", COLOR_TEXT_MUTED);
@@ -474,10 +476,20 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
         }
         if (hit(x,y,20,316,104)) {
             i18n_set_locale("en");
+            i18n_apply_keymap();
             set_message(i18n_save_user() ? "Language updated." : "Language applied, but could not be saved.");
-        } else if (hit(x,y,132,316,120)) {
+        } else if (hit(x,y,132,316,104)) {
             i18n_set_locale("pt_BR");
+            i18n_apply_keymap();
             set_message(i18n_save_user() ? "Idioma atualizado." : "Idioma aplicado, mas nao foi possivel salvar.");
+        } else if (hit(x,y,244,316,104)) {
+            i18n_set_locale("el");
+            i18n_apply_keymap();
+            set_message(i18n_save_user() ? "Η γλώσσα ενημερώθηκε." : "Η γλώσσα εφαρμόστηκε, αλλά δεν αποθηκεύτηκε.");
+        } else if (hit(x,y,356,316,104)) {
+            i18n_set_locale("ru");
+            i18n_apply_keymap();
+            set_message(i18n_save_user() ? "Язык обновлён." : "Язык применён, но не сохранён.");
         }
     } else if (tab == 2) {
         uint32_t volume = audio_get_volume(), count = audio_device_count();

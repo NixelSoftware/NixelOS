@@ -34,8 +34,16 @@ static int disk_count, selected, scroll, page, armed, window_open, root_missing;
 static volatile int install_state; 
 static const char* install_error;
 #define FLAG_MAX 8192
-static uint8_t flag_en[FLAG_MAX], flag_pt[FLAG_MAX];
-static int flag_en_length, flag_pt_length;
+typedef struct { const char* locale; const char* label; const char* flag_path; } language_t;
+static const language_t languages[] = {
+    {"en",    "English",            "/usr/share/nixel/flags/en.png"},
+    {"pt_BR", "Português (Brasil)", "/usr/share/nixel/flags/pt-br.png"},
+    {"el",    "Ελληνικά",           "/usr/share/nixel/flags/el.png"},
+    {"ru",    "Русский",            "/usr/share/nixel/flags/ru.png"},
+};
+#define LANGUAGE_COUNT ((int)(sizeof(languages) / sizeof(languages[0])))
+static uint8_t flag_png[LANGUAGE_COUNT][FLAG_MAX];
+static int flag_length[LANGUAGE_COUNT];
 
 static int text_length(const char* text) {
     int length = 0;
@@ -142,10 +150,10 @@ static void scan_disks(void) {
 static void scan_disks(void);
 
 static void load_flags(void) {
-    flag_en_length = fs_read_file("/usr/share/nixel/flags/en.png", flag_en, sizeof(flag_en));
-    flag_pt_length = fs_read_file("/usr/share/nixel/flags/pt-br.png", flag_pt, sizeof(flag_pt));
-    if (flag_en_length < 0) flag_en_length = 0;
-    if (flag_pt_length < 0) flag_pt_length = 0;
+    for (int i = 0; i < LANGUAGE_COUNT; i++) {
+        flag_length[i] = fs_read_file(languages[i].flag_path, flag_png[i], sizeof(flag_png[i]));
+        if (flag_length[i] < 0) flag_length[i] = 0;
+    }
 }
 
 static void language_card(int32_t x, int32_t y, int32_t w, int32_t h,
@@ -159,35 +167,48 @@ static void language_card(int32_t x, int32_t y, int32_t w, int32_t h,
     display_fill_rect(x, y, chosen ? 3 : 1, h, chosen ? COLOR_ACCENT : COLOR_SURFACE_BORDER);
     display_fill_rect(x + w - (chosen ? 3 : 1), y, chosen ? 3 : 1, h,
                       chosen ? COLOR_ACCENT : COLOR_SURFACE_BORDER);
-    int32_t fx = x + (w - 128) / 2, fy = y + 24;
-    if (png && png_length > 0) png_render(png, (uint32_t)png_length, fx, fy, 128, 128);
-    else display_fill_rect(fx, fy, 128, 128, COLOR_MODERN_BG);
+    int32_t size = h > 200 ? 128 : 64;
+    int32_t fx = x + (w - size) / 2, fy = y + 24;
+    if (png && png_length > 0) png_render(png, (uint32_t)png_length, fx, fy, size, size);
+    else display_fill_rect(fx, fy, size, size, COLOR_MODERN_BG);
     int label_width = text_utf8_length(label) * 8;
-    draw_string(x + (w - label_width) / 2, y + 172, label,
+    draw_string(x + (w - label_width) / 2, y + 44 + size, label,
                 chosen ? COLOR_ACCENT : COLOR_TEXT_PRIMARY);
     if (chosen) {
         const char* selected = "Selected";
         int selected_width = text_utf8_length(selected) * 8;
-        draw_string(x + (w - selected_width) / 2, y + 198, selected, COLOR_TEXT_MUTED);
+        draw_string(x + (w - selected_width) / 2, y + 70 + size, selected, COLOR_TEXT_MUTED);
     }
 }
 
+/* Cards sit in one row when the screen is wide enough, otherwise 2 x 2. */
+static void language_card_rect(int index, int32_t* x, int32_t* y, int32_t* w, int32_t* h) {
+    int cx = content_x(), cw = content_width(), gap = 24;
+    int columns = cw >= 640 ? LANGUAGE_COUNT : 2;
+    *w = (cw - gap * (columns - 1)) / columns;
+    *h = columns == LANGUAGE_COUNT ? 232 : 168;
+    *x = cx + (index % columns) * (*w + gap);
+    *y = 136 + (index / columns) * (*h + gap);
+}
+
 static void draw_language(void) {
-    int cx = content_x(), cw = content_width();
+    int cx = content_x();
     font1_draw_string_16(cx, 56, "Choose your language", COLOR_TEXT_PRIMARY);
-    draw_string(cx, 88, "Escolha seu idioma", COLOR_TEXT_MUTED);
-    int gap = 24;
-    int card_w = (cw - gap) / 2;
-    int card_y = 136, card_h = 232;
-    language_card(cx, card_y, card_w, card_h, "en", "English", flag_en, flag_en_length);
-    language_card(cx + card_w + gap, card_y, card_w, card_h, "pt_BR",
-                  "Português (Brasil)", flag_pt, flag_pt_length);
+    draw_string(cx, 88, "Escolha seu idioma / Επιλέξτε γλώσσα / Выберите язык", COLOR_TEXT_MUTED);
+    for (int i = 0; i < LANGUAGE_COUNT; i++) {
+        int32_t x, y, w, h;
+        language_card_rect(i, &x, &y, &w, &h);
+        language_card(x, y, w, h, languages[i].locale, languages[i].label,
+                      flag_png[i], flag_length[i]);
+    }
     draw_string(cx, usable_bottom() - 24,
-                "Click a language / Clique em um idioma", COLOR_TEXT_MUTED);
+                "Click a language / Clique em um idioma / Κάντε κλικ / Выберите язык",
+                COLOR_TEXT_MUTED);
 }
 
 static void choose_language(const char* name) {
     i18n_set_locale(name);
+    i18n_apply_keymap();
     i18n_save_system();
     i18n_save_user();
     window.title = tr(TR_INSTALLER_TITLE);
@@ -477,10 +498,11 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
     if (!(buttons & 1)) return;
     int cx = content_x(), cw = content_width();
     if (page == PAGE_LANGUAGE) {
-        int gap = 24, card_w = (cw - gap) / 2, card_y = 136, card_h = 232;
-        if (hit(x, y, cx, card_y, card_w, card_h)) choose_language("en");
-        else if (hit(x, y, cx + card_w + gap, card_y, card_w, card_h))
-            choose_language("pt_BR");
+        for (int i = 0; i < LANGUAGE_COUNT; i++) {
+            int32_t lx, ly, lw, lh;
+            language_card_rect(i, &lx, &ly, &lw, &lh);
+            if (hit(x, y, lx, ly, lw, lh)) { choose_language(languages[i].locale); break; }
+        }
     } else if (page == PAGE_DISKS) {
         int visible = (usable_bottom() - 210) / 62;
         if (visible > MAX_VISIBLE) visible = MAX_VISIBLE;
@@ -527,6 +549,8 @@ static void key(Window* win, char c) {
     if (page == PAGE_LANGUAGE) {
         if (c == '1' || c == 'e' || c == 'E') choose_language("en");
         else if (c == '2' || c == 'p' || c == 'P') choose_language("pt_BR");
+        else if (c == '3' || c == 'g' || c == 'G') choose_language("el");
+        else if (c == '4' || c == 'r' || c == 'R') choose_language("ru");
         else if (c == '\r' || c == '\n' || c == ' ')
             choose_language(i18n_locale_name());
     } else if (page == PAGE_DISKS) {

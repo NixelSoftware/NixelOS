@@ -1,4 +1,5 @@
 #include "nixinit.h"
+#include "../utf8.h"
 #include "../../kernel/drivers/serial.h"
 #include "../graphics/wm/desktop.h"
 #include "../graphics/installer/installer.h"
@@ -45,12 +46,20 @@ static void console_print(const char* text) {
     MUTEX_GUARD(kernel_mutex);
     while (*text) {
         char c = *text++;
+        if (utf8_is_continuation((unsigned char)c)) continue;
         if (c == '\n') { console_x = 8; console_y += 16; }
         else if (c == '\b') {
             if (console_x > 8) console_x -= 8;
             display_fill_rect(console_x, console_y, 8, 16, 0);
-        } else if (c >= 32 && c < 127) {
-            draw_char(console_x, console_y, c, 0xffffff, 1, 0);
+        } else if (c >= 32 && c != 127) {
+            uint32_t cp = (unsigned char)c;
+            if (cp >= 0xC0) {
+                unsigned extra = cp >= 0xF0 ? 3 : cp >= 0xE0 ? 2 : 1;
+                cp &= 0x3Fu >> extra;
+                for (unsigned k = 0; k < extra && utf8_is_continuation((unsigned char)*text); k++)
+                    cp = (cp << 6) | ((unsigned char)*text++ & 0x3F);
+            } else if (cp >= 0x80) cp = '?';
+            draw_char(console_x, console_y, cp, 0xffffff, 1, 0);
             console_x += 8;
         }
         if (console_x + 8 > SCREEN_WIDTH) { console_x = 8; console_y += 16; }
@@ -68,7 +77,8 @@ static int console_readline(char* line, unsigned capacity, int secret) {
         os_input_event_t event;
         if (!input_poll_event(&event)) { task_sleep_ms(10); continue; }
         if (event.type != OS_INPUT_KEY || !event.scancode) continue;
-        char c = kbd_scancode_to_ascii(event.scancode);
+        uint32_t key = kbd_scancode_to_ascii(event.scancode);
+        char c = key < 128 ? (char)key : 0;
         if (c == 3) {
             line[0] = 0;
             console_print("^C\n");
@@ -76,11 +86,16 @@ static int console_readline(char* line, unsigned capacity, int secret) {
         }
         if (c == '\n' || c == '\r') break;
         if (c == '\b' && length) {
-            length--;
+            unsigned removed = utf8_last_length(line, (unsigned)length);
+            length -= (int)removed;
             if (!secret) console_print("\b");
-        } else if (c >= 32 && c < 127 && length + 1 < capacity) {
-            line[length++] = c;
-            if (!secret) { char echo[2] = {c, 0}; console_print(echo); }
+        } else if (key >= 32 && key != 127) {
+            char encoded[5];
+            unsigned encoded_length = utf8_encode(key, encoded);
+            if (encoded_length && length + encoded_length < capacity) {
+                for (unsigned b = 0; b < encoded_length; b++) line[length++] = encoded[b];
+                if (!secret) { encoded[encoded_length] = 0; console_print(encoded); }
+            }
         }
     }
     line[length] = 0;

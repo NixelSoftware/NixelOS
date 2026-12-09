@@ -2,6 +2,7 @@
 #include "../../kernel/types.h"
 #include "../../kernel/fs.h"
 #include "../../system/user/sys_api.h"
+#include "../../system/utf8.h"
 
 #define ROW_H 20
 #define LIST_TOP 104
@@ -470,10 +471,13 @@ static void prompt_key(uint8_t key) {
     }
     if (prompt_mode != 1) return;
     if (key == '\b') {
-        if (prompt_length) prompt_text[--prompt_length] = '\0';
+        if (prompt_length) {
+            prompt_length -= (int)utf8_last_length(prompt_text, (unsigned)prompt_length);
+            prompt_text[prompt_length] = '\0';
+        }
         return;
     }
-    if (key >= ' ' && key <= '~' && key != '/' && prompt_length < FS_MAX_FILENAME - 1) {
+    if (utf8_is_text_byte((unsigned char)key) && key != '/' && prompt_length < FS_MAX_FILENAME - 1) {
         prompt_text[prompt_length++] = (char)key;
         prompt_text[prompt_length] = '\0';
     }

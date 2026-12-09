@@ -485,8 +485,7 @@ void font1_draw_char_16(int32_t x, int32_t y, uint32_t codepoint, uint32_t color
     MUTEX_GUARD(kernel_mutex);
     uint32_t base = codepoint;
     uint8_t mark = 0, below = 0;
-    if (codepoint >= 128 && !font_decompose(codepoint, &base, &mark, &below))
-        base = '?';
+    const uint8_t* extra = font_resolve_glyph(codepoint, &base, &mark, &below);
     if (base < UNIVERS16_START_CHAR || base > UNIVERS16_END_CHAR) base = '?';
     int index = (int)(base - UNIVERS16_START_CHAR);
     text_rect_t bounds = text_rect_intersect(font_text_bounds(), display_clip());
@@ -497,6 +496,12 @@ void font1_draw_char_16(int32_t x, int32_t y, uint32_t codepoint, uint32_t color
         if (py < 0 || py >= SCREEN_HEIGHT || py < bounds.top || py >= bounds.bottom) continue;
 
         uint16_t row_bits = univers85ebo_16[index][row];
+        if (extra) {   /* 8x8 bitmap, doubled in both directions */
+            uint8_t src = extra[row >> 1];
+            row_bits = 0;
+            for (int bit = 0; bit < 8; bit++)
+                if (src & (0x80 >> bit)) row_bits |= (uint16_t)(0xC000 >> (bit * 2));
+        }
         for (int col = 0; col < 16; col++) {
             int64_t px = (int64_t)x + col;
             if (px < 0 || px >= SCREEN_WIDTH || px < bounds.left || px >= bounds.right) continue;
@@ -507,7 +512,7 @@ void font1_draw_char_16(int32_t x, int32_t y, uint32_t codepoint, uint32_t color
         }
     }
     if (mark) {
-        int32_t mark_y = below ? y + 13 : ((base >= 'A' && base <= 'Z') ? y - 4 : y);
+        int32_t mark_y = below ? y + 13 : (font_glyph_is_tall(base, extra) ? y - 4 : y);
         font_draw_mark(x + 4, mark_y, 2, mark, color, 0, 0);
     }
 }

@@ -27,6 +27,10 @@ QEMU ?= qemu-system-i386
 
 UNAME_S := $(shell uname -s)
 
+# QEMU's SDL window (every x86 and ARM run target): some X servers reject SDL's GLX context (X_GLXCreateContext BadValue) even
+# with gl=off; creating it through EGL avoids that. Override with =0.
+export SDL_VIDEO_X11_FORCE_EGL ?= 1
+
 ifeq ($(OS),Windows_NT)
   ifeq ($(origin PYTHON),file)
     PYTHON := python

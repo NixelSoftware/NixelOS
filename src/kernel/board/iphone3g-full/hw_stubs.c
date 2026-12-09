@@ -30,6 +30,7 @@ int acpi_init(void) { return 0; }
 uint8_t acpi_rtc_century_register(void) { return 0; }
 int nvme_init(void) { return 0; }
 void ahci_init(void) { }
+int ata_is_atapi(unsigned drive) { (void)drive; return 0; }
 
 int floppy_init(void) { return 0; }
 int floppy_read_sectors(uint32_t lba, uint8_t count, uint8_t* buffer) {

@@ -1,6 +1,7 @@
 #include "i18n.h"
 #include "../../../kernel/types.h"
 #include "../../../kernel/fs.h"
+#include "../../../kernel/keyboard.h"
 
 static uint32_t i18n_hash(const char* text) __attribute__((unused));
 static int i18n_equal(const char* a, const char* b) __attribute__((unused));
@@ -89,4 +90,15 @@ int i18n_save_system(void) {
     unsigned length = 0;
     while (name[length]) length++;
     return fs_write_file("/etc/locale", (const uint8_t*)name, length) == (int)length;
+}
+
+void i18n_apply_keymap(void) {
+    const char* name = "en-us";
+    if (i18n_locale_is("pt_BR")) name = "pt-br";
+    else if (i18n_locale_is("el")) name = "el";
+    else if (i18n_locale_is("ru")) name = "ru";
+    unsigned length = 0;
+    while (name[length]) length++;
+    if (keyboard_load_layout(name))
+        fs_write_file("/etc/keymap", (const uint8_t*)name, length);
 }

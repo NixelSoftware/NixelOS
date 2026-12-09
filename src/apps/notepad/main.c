@@ -2,6 +2,7 @@
 #include "../../kernel/types.h"
 #include "../../kernel/fs.h"
 #include "../../system/user/sys_api.h"
+#include "../../system/utf8.h"
 
 #define NOTE_MAX_CHARS 8192
 #define NOTE_CHAR_W 8
@@ -157,7 +158,7 @@ static void cursor_position(int* row, int* column) {
         if (text[i] == '\n') {
             (*row)++;
             *column = 0;
-        } else {
+        } else if (!utf8_is_continuation((unsigned char)text[i])) {
             (*column)++;
         }
     }
@@ -172,7 +173,7 @@ static int index_for(int target_row, int target_column) {
             if (row == target_row) return i;
             row++;
             column = 0;
-        } else {
+        } else if (!utf8_is_continuation((unsigned char)text[i])) {
             column++;
         }
     }
@@ -279,15 +280,19 @@ static void draw_text_lines(void) {
         int j = i;
         while (j < end) {
             int count = end - j;
-            if (count > NOTE_CHUNK) count = NOTE_CHUNK;
+            if (count > NOTE_CHUNK) {
+                count = NOTE_CHUNK;
+                while (count > 1 && utf8_is_continuation((unsigned char)text[j + count])) count--;
+            }
             char chunk[NOTE_CHUNK + 1];
             for (int k = 0; k < count; k++) chunk[k] = text[j + k];
             chunk[count] = '\0';
             if (column * NOTE_CHAR_W < content_w())
                 label(NOTE_TEXT_X + column * NOTE_CHAR_W,
                       NOTE_TEXT_Y + row * NOTE_LINE_H, chunk, COLOR_TEXT_PRIMARY);
+            for (int k = 0; k < count; k++)
+                if (!utf8_is_continuation((unsigned char)chunk[k])) column++;
             j += count;
-            column += count;
             if (column * NOTE_CHAR_W >= content_w()) break;
         }
         if (end >= text_length) break;
@@ -481,9 +486,9 @@ static void handle_key(uint8_t key) {
         int target = cursor;
         cursor_position(&row, &column);
         if (c == NOTE_KEY_LEFT) {
-            if (target > 0) target--;
+            if (target > 0) target = (int)utf8_prev_index(text, (unsigned)target);
         } else if (c == NOTE_KEY_RIGHT) {
-            if (target < text_length) target++;
+            if (target < text_length) target = (int)utf8_next_index(text, (unsigned)target, (unsigned)text_length);
         } else if (c == NOTE_KEY_HOME) {
             while (target > 0 && text[target - 1] != '\n') target--;
         } else if (c == NOTE_KEY_END) {
@@ -519,11 +524,11 @@ static void handle_key(uint8_t key) {
         if (has_selection())
             delete_range(selection_start(), selection_end());
         else if (cursor > 0)
-            delete_range(cursor - 1, cursor);
+            delete_range((int)utf8_prev_index(text, (unsigned)cursor), cursor);
         ensure_cursor_visible();
         return;
     }
-    if (c == '\n' || (c >= ' ' && c <= '~')) {
+    if (c == '\n' || (c >= ' ' && c <= '~') || c >= 0x80) {
         if (has_selection())
             delete_range(selection_start(), selection_end());
         (void)insert_char((char)c);

@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "../../utf8.h"
 #include "theme.h"
 #include "desktop_wallpaper.h"
 #include "screensaver.h"
@@ -519,8 +520,8 @@ static void shortcut_key(Window* win, char key) {
     if ((uint8_t)key == 1) { shortcut_close(); return; }
     if (key == '\n') { shortcut_submit(); return; }
     int n = 0; while (pending[n]) n++;
-    if (key == '\b') { if (n) pending[n-1] = 0; }
-    else if ((uint8_t)key >= 32 && (uint8_t)key < 127 && n < FS_MAX_PATH-1) {
+    if (key == '\b') { if (n) pending[n - utf8_last_length(pending, n)] = 0; }
+    else if (utf8_is_text_byte((uint8_t)key) && n < FS_MAX_PATH-1) {
         pending[n] = key; pending[n+1] = 0;
     }
     shortcut_status[0] = 0;

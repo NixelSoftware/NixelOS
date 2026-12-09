@@ -1008,7 +1008,13 @@ static void syscall_dispatch_impl(arch_syscall_t* sc) {
             switch (sc->arg[0]) {
                 case 0: *(volatile uint32_t*)0 = 0xDEAD; break;
                 case 1: { volatile uint32_t zero = 0; sc->result = 1u / zero; break; }
-                case 2: __asm__ volatile ("ud2"); break;
+                case 2:
+#if defined(__arm__)
+                    __asm__ volatile (".inst 0xe7f000f0");   /* permanently undefined (udf #0) */
+#else
+                    __asm__ volatile ("ud2");
+#endif
+                    break;
                 case 3: emergency_panic("PANIC TEST", "Requested via SYS_PANIC_TEST"); break;
             }
             sc->result = (uint32_t)-1;

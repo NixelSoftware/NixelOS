@@ -1,4 +1,5 @@
 #include "../../../system/graphics/wm/theme.h"
+#include "../../../system/utf8.h"
 #include "../engine/platform/nixel.h"
 #include "../engine/parser/html.h"
 #include "../engine/font/font.h"
@@ -1304,14 +1305,14 @@ static void browser_handle_key(browser_window_t* win, char c) {
 
     if (control_editing && active_control >= 0) {
         control_t* ctl = &controls[active_control]; int n = 0; while (ctl->value[n] && n < CONTROL_VALUE_LEN - 1) n++;
-        if (c == '\b') { if (n) ctl->value[n - 1] = 0; }
-        else if (c >= ' ' && c <= '~' && n < CONTROL_VALUE_LEN - 1) { ctl->value[n] = c; ctl->value[n + 1] = 0; }
+        if (c == '\b') { if (n) ctl->value[n - utf8_last_length(ctl->value, (unsigned)n)] = 0; }
+        else if (utf8_is_text_byte((unsigned char)c) && n < CONTROL_VALUE_LEN - 1) { ctl->value[n] = c; ctl->value[n + 1] = 0; }
         browser_draw(win); browser_user_present(); return;
     }
 
     if (c == '\b') {
         if (url_cursor > 0) {
-            url_cursor--;
+            url_cursor -= (int)utf8_last_length(url_input, (unsigned)url_cursor);
             url_input[url_cursor] = '\0';
             browser_draw(win);
             browser_user_present();
@@ -1319,7 +1320,7 @@ static void browser_handle_key(browser_window_t* win, char c) {
         return;
     }
 
-    if (c >= ' ' && c <= '~' && url_cursor < MAX_URL_LEN - 1) {
+    if (utf8_is_text_byte((unsigned char)c) && url_cursor < MAX_URL_LEN - 1) {
         url_input[url_cursor++] = c;
         url_input[url_cursor] = '\0';
         browser_draw(win);

@@ -26,11 +26,15 @@ SPECIAL = {
 
 def load_keysyms(path):
     names = {}
-    pattern = re.compile(r"^#define XK_(\w+)\s+0x([0-9A-Fa-f]+)")
+    pattern = re.compile(r"^#define XK_(\w+)\s+0x([0-9A-Fa-f]+)(?:\s+/\*.*?U\+([0-9A-Fa-f]{4,6}))?")
     for line in pathlib.Path(path).read_text(errors="replace").splitlines():
         match = pattern.match(line)
         if match:
-            names[match.group(1)] = int(match.group(2), 16)
+            value = int(match.group(2), 16)
+            # Legacy keysyms (Cyrillic, Greek...) carry their code point in a comment.
+            if match.group(3) and value < 0x01000000:
+                value = 0x01000000 | int(match.group(3), 16)
+            names[match.group(1)] = value
     return names
 
 def keysym_value(name, keysyms):
@@ -52,6 +56,8 @@ def main():
     parser.add_argument("--qemu-keymap", required=True)
     parser.add_argument("--keysymdef", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--latin-altgr", metavar="KMAP",
+                        help="fill AltGr with this (Latin) keymap's base layer wherever it differs")
     args = parser.parse_args()
 
     keysyms = load_keysyms(args.keysymdef)
@@ -88,6 +94,13 @@ def main():
             shift[scancode] = value
         else:
             base[scancode] = value
+
+    if args.latin_altgr:
+        latin = pathlib.Path(args.latin_altgr).read_bytes()
+        for sc in range(128):
+            value = struct.unpack_from("<I", latin, 8 + sc * 4)[0]
+            if value and value != base[sc] and not altgr[sc]:
+                altgr[sc] = value
 
     data = bytearray(b"NXKM")
     data += bytes([1, 0, 0, 0])

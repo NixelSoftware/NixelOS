@@ -4,6 +4,7 @@
 #include "task.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "../system/utf8.h"
 #include "drivers/display.h"
 #include "drivers/display/font.h"
 #include "drivers/power.h"
@@ -374,7 +375,8 @@ void login_screen_task(void* arg) {
                 previous_left = left;
 
             } else if (event.type == OS_INPUT_KEY && event.scancode) {
-                char c = kbd_scancode_to_ascii(event.scancode);
+                uint32_t key = kbd_scancode_to_ascii(event.scancode);
+                char c = key < 128 ? (char)key : 0;
 
                 if (c == '\n' || c == '\r') {
                     if (selected_user >= 0 && password_len > 0) {
@@ -401,13 +403,16 @@ void login_screen_task(void* arg) {
                     redraw = 1;
                 } else if (c == '\b') {
                     if (password_len > 0) {
-                        password[--password_len] = '\0';
+                        password_len -= (int)utf8_last_length(password, (unsigned)password_len);
+                        password[password_len] = '\0';
                         error_msg = "";
                         redraw = 1;
                     }
-                } else if (c >= 32 && c < 127) {
-                    if (password_len < (int)sizeof(password) - 1) {
-                        password[password_len++] = c;
+                } else if (key >= 32 && key != 127) {
+                    char encoded[4];
+                    unsigned encoded_length = utf8_encode(key, encoded);
+                    if (encoded_length && password_len + (int)encoded_length < (int)sizeof(password)) {
+                        for (unsigned b = 0; b < encoded_length; b++) password[password_len++] = encoded[b];
                         password[password_len] = '\0';
                         error_msg = "";
                         redraw = 1;
