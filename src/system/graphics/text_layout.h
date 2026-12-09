@@ -16,6 +16,8 @@ typedef void (*text_glyph_fn)(void* context, int32_t x, int32_t y, uint32_t code
 /* Word wrap, hard-break long words, honor newlines/tabs, and emit only whole
  * glyphs inside bounds. Continuation lines start at the supplied x anchor. */
 int text_utf8_length(const char* text);
+/* Isolated presentation form of a bare Arabic/Persian letter, or 0. */
+uint32_t text_arabic_isolated(uint32_t cp);
 
 void text_layout_draw(const char* text, uint32_t limit, int32_t x, int32_t y,
                       text_rect_t bounds, int32_t glyph_width,

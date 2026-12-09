@@ -40,6 +40,8 @@ static const language_t languages[] = {
     {"pt_BR", "Português (Brasil)", "/usr/share/nixel/flags/pt-br.png"},
     {"el",    "Ελληνικά",           "/usr/share/nixel/flags/el.png"},
     {"ru",    "Русский",            "/usr/share/nixel/flags/ru.png"},
+    {"ar",    "العربية",            "/usr/share/nixel/flags/ar.png"},
+    {"fa",    "فارسی",              "/usr/share/nixel/flags/fa.png"},
 };
 #define LANGUAGE_COUNT ((int)(sizeof(languages) / sizeof(languages[0])))
 static uint8_t flag_png[LANGUAGE_COUNT][FLAG_MAX];
@@ -167,7 +169,7 @@ static void language_card(int32_t x, int32_t y, int32_t w, int32_t h,
     display_fill_rect(x, y, chosen ? 3 : 1, h, chosen ? COLOR_ACCENT : COLOR_SURFACE_BORDER);
     display_fill_rect(x + w - (chosen ? 3 : 1), y, chosen ? 3 : 1, h,
                       chosen ? COLOR_ACCENT : COLOR_SURFACE_BORDER);
-    int32_t size = h > 200 ? 128 : 64;
+    int32_t size = h > 200 ? 128 : (h >= 150 ? 64 : 48);
     int32_t fx = x + (w - size) / 2, fy = y + 24;
     if (png && png_length > 0) png_render(png, (uint32_t)png_length, fx, fy, size, size);
     else display_fill_rect(fx, fy, size, size, COLOR_MODERN_BG);
@@ -181,12 +183,11 @@ static void language_card(int32_t x, int32_t y, int32_t w, int32_t h,
     }
 }
 
-/* Cards sit in one row when the screen is wide enough, otherwise 2 x 2. */
+/* Three columns; tall cards with big flags when the screen has room, compact otherwise. */
 static void language_card_rect(int index, int32_t* x, int32_t* y, int32_t* w, int32_t* h) {
-    int cx = content_x(), cw = content_width(), gap = 24;
-    int columns = cw >= 640 ? LANGUAGE_COUNT : 2;
+    int cx = content_x(), cw = content_width(), gap = 24, columns = 3;
     *w = (cw - gap * (columns - 1)) / columns;
-    *h = columns == LANGUAGE_COUNT ? 232 : 168;
+    *h = usable_bottom() >= 640 ? 232 : 128;
     *x = cx + (index % columns) * (*w + gap);
     *y = 136 + (index / columns) * (*h + gap);
 }
@@ -194,15 +195,15 @@ static void language_card_rect(int index, int32_t* x, int32_t* y, int32_t* w, in
 static void draw_language(void) {
     int cx = content_x();
     font1_draw_string_16(cx, 56, "Choose your language", COLOR_TEXT_PRIMARY);
-    draw_string(cx, 88, "Escolha seu idioma / Επιλέξτε γλώσσα / Выберите язык", COLOR_TEXT_MUTED);
+    draw_string(cx, 82, "Escolha seu idioma / Επιλέξτε γλώσσα / Выберите язык", COLOR_TEXT_MUTED);
+    draw_string(cx, 98, "اختر لغتك / زبان خود را انتخاب کنید", COLOR_TEXT_MUTED);
     for (int i = 0; i < LANGUAGE_COUNT; i++) {
         int32_t x, y, w, h;
         language_card_rect(i, &x, &y, &w, &h);
         language_card(x, y, w, h, languages[i].locale, languages[i].label,
                       flag_png[i], flag_length[i]);
     }
-    draw_string(cx, usable_bottom() - 24,
-                "Click a language / Clique em um idioma / Κάντε κλικ / Выберите язык",
+    draw_string(cx, usable_bottom() - 24, "Click a language / Clique em um idioma",
                 COLOR_TEXT_MUTED);
 }
 
@@ -551,6 +552,8 @@ static void key(Window* win, char c) {
         else if (c == '2' || c == 'p' || c == 'P') choose_language("pt_BR");
         else if (c == '3' || c == 'g' || c == 'G') choose_language("el");
         else if (c == '4' || c == 'r' || c == 'R') choose_language("ru");
+        else if (c == '5' || c == 'a' || c == 'A') choose_language("ar");
+        else if (c == '6' || c == 'f' || c == 'F') choose_language("fa");
         else if (c == '\r' || c == '\n' || c == ' ')
             choose_language(i18n_locale_name());
     } else if (page == PAGE_DISKS) {

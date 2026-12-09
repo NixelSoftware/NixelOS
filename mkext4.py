@@ -219,7 +219,7 @@ def main(output, nogui=False, installer=False, size_mb=None, locale="en"):
             for keymap in sorted(keymaps.glob("*.kmap")):
                 shutil.copyfile(keymap, keymap_dir / keymap.name)
                 (keymap_dir / keymap.name).chmod(0o644)
-        keymap_name = {"pt_BR": "pt-br", "el": "el", "ru": "ru"}.get(locale, "en-us")
+        keymap_name = {"pt_BR": "pt-br", "el": "el", "ru": "ru", "ar": "ar", "fa": "fa"}.get(locale, "en-us")
         if (keymaps / (keymap_name + ".kmap")).is_file():
             (root / "etc/keymap").write_text(keymap_name)
             (root / "etc/keymap").chmod(0o644)

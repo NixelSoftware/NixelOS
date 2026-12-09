@@ -44,6 +44,10 @@ def keysym_value(name, keysyms):
         return 0x110000 | DEAD_MARKS[name]
     value = keysyms.get(name)
     if value is None:
+        match = re.fullmatch(r"U([0-9A-Fa-f]{4,6})", name)   # xkb's U+XXXX keysym names
+        if match:
+            value = 0x01000000 | int(match.group(1), 16)
+    if value is None:
         return None
     if 0x01000000 <= value <= 0x0110FFFF:
         return value & 0x1FFFFF

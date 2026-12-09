@@ -287,6 +287,7 @@ static const extra_glyph_t extra_glyphs[] = {
     {0x0454, {0x00, 0x00, 0x78, 0xCC, 0xF0, 0xCC, 0x78, 0x00}}, /* ukrie */
     {0x0490, {0xFC, 0xC6, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0x00}}, /* Ghe_up */
     {0x0491, {0x0C, 0x02, 0xFC, 0xC0, 0xC0, 0xC0, 0xC0, 0x00}}, /* ghe_up */
+#include "font_arabic.inc"
 };
 
 const uint8_t* font_extra_glyph(uint32_t codepoint) {
@@ -302,6 +303,10 @@ const uint8_t* font_resolve_glyph(uint32_t codepoint, uint32_t* base, uint8_t* m
     if (codepoint < 128) return 0;
     const uint8_t* extra = font_extra_glyph(codepoint);
     if (extra) return extra;
+    uint32_t iso = text_arabic_isolated(codepoint);   /* bare Arabic letter: draw its isolated form */
+    if (iso && (extra = font_extra_glyph(iso)) != 0) return extra;
+    if (codepoint >= 0x0660 && codepoint <= 0x0669) { *base = '0' + (codepoint - 0x0660); return 0; }
+    if (codepoint >= 0x06F0 && codepoint <= 0x06F9) { *base = '0' + (codepoint - 0x06F0); return 0; }
     if (!font_decompose(codepoint, base, mark, below)) { *base = '?'; return 0; }
     if (*base >= 128) {
         extra = font_extra_glyph(*base);

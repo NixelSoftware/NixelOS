@@ -97,6 +97,8 @@ void i18n_apply_keymap(void) {
     if (i18n_locale_is("pt_BR")) name = "pt-br";
     else if (i18n_locale_is("el")) name = "el";
     else if (i18n_locale_is("ru")) name = "ru";
+    else if (i18n_locale_is("ar")) name = "ar";
+    else if (i18n_locale_is("fa")) name = "fa";
     unsigned length = 0;
     while (name[length]) length++;
     if (keyboard_load_layout(name))

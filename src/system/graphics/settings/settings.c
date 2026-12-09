@@ -62,6 +62,21 @@ static void clear_password(void) {
 static char manual[3][16];
 static int field = -1, replace_field;
 static uint32_t saved_volume = 75;
+typedef struct { const char* locale; const char* label; const char* updated; const char* not_saved; } language_t;
+static const language_t languages[] = {
+    {"en",    "English",            "Language updated.", "Language applied, but could not be saved."},
+    {"pt_BR", "Português (Brasil)", "Idioma atualizado.", "Idioma aplicado, mas nao foi possivel salvar."},
+    {"el",    "Ελληνικά",           "Η γλώσσα ενημερώθηκε.", "Η γλώσσα εφαρμόστηκε, αλλά δεν αποθηκεύτηκε."},
+    {"ru",    "Русский",            "Язык обновлён.", "Язык применён, но не сохранён."},
+    {"ar",    "العربية",            "تم تحديث اللغة.", "تم تطبيق اللغة لكن تعذر حفظها."},
+    {"fa",    "فارسی",              "زبان به‌روزرسانی شد.", "زبان اعمال شد اما ذخیره نشد."},
+};
+#define LANGUAGE_COUNT ((int)(sizeof(languages) / sizeof(languages[0])))
+static int language_index(void) {
+    for (int i = 0; i < LANGUAGE_COUNT; i++)
+        if (i18n_locale_is(languages[i].locale)) return i;
+    return 0;
+}
 static const char* message = "Nothing to report.";
 static uint64_t message_expires;
 static void set_message(const char* text) {
@@ -335,10 +350,9 @@ static void draw(Window* win) {
         text(20, 244, "Any key or mouse movement wakes the screen.", COLOR_TEXT_MUTED);
         button(20, 270, 200, "Preview now", 0);
         text(20, 300, "Language", COLOR_TEXT_MUTED);
-        button(20, 316, 104, "English", i18n_locale_is("en"));
-        button(132, 316, 104, "Português", i18n_locale_is("pt_BR"));
-        button(244, 316, 104, "Ελληνικά", i18n_locale_is("el"));
-        button(356, 316, 104, "Русский", i18n_locale_is("ru"));
+        button(20, 316, 40, "<", 0);
+        button(72, 316, 220, languages[language_index()].label, 0);
+        button(304, 316, 40, ">", 0);
     } else {
         uint32_t count = audio_device_count(), device = audio_device_selected();
         text(20, 88, "Output device", COLOR_TEXT_MUTED);
@@ -474,22 +488,12 @@ static void mouse(Window* win, int32_t x, int32_t y, uint8_t buttons) {
             screensaver_activate();
             request_redraw();
         }
-        if (hit(x,y,20,316,104)) {
-            i18n_set_locale("en");
+        if (hit(x,y,20,316,40) || hit(x,y,304,316,40)) {
+            int step = hit(x,y,304,316,40) ? 1 : LANGUAGE_COUNT - 1;
+            const language_t* next = &languages[(language_index() + step) % LANGUAGE_COUNT];
+            i18n_set_locale(next->locale);
             i18n_apply_keymap();
-            set_message(i18n_save_user() ? "Language updated." : "Language applied, but could not be saved.");
-        } else if (hit(x,y,132,316,104)) {
-            i18n_set_locale("pt_BR");
-            i18n_apply_keymap();
-            set_message(i18n_save_user() ? "Idioma atualizado." : "Idioma aplicado, mas nao foi possivel salvar.");
-        } else if (hit(x,y,244,316,104)) {
-            i18n_set_locale("el");
-            i18n_apply_keymap();
-            set_message(i18n_save_user() ? "Η γλώσσα ενημερώθηκε." : "Η γλώσσα εφαρμόστηκε, αλλά δεν αποθηκεύτηκε.");
-        } else if (hit(x,y,356,316,104)) {
-            i18n_set_locale("ru");
-            i18n_apply_keymap();
-            set_message(i18n_save_user() ? "Язык обновлён." : "Язык применён, но не сохранён.");
+            set_message(i18n_save_user() ? next->updated : next->not_saved);
         }
     } else if (tab == 2) {
         uint32_t volume = audio_get_volume(), count = audio_device_count();
